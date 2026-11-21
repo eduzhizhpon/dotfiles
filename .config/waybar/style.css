@@ -30,7 +30,12 @@ window#waybar {
 #bluetooth:hover,
 #language:hover,
 #pulseaudio:hover,
-#custom-nowplaying-icon:hover {
+#backlight:hover,
+#custom-network:hover,
+#battery:hover,
+#custom-nowplaying-icon:hover,
+box:hover > #custom-network,
+box:hover > #custom-nowplaying-icon {
   background: rgba(255, 255, 255, 0.1);
   box-shadow: none;
 }
@@ -53,8 +58,6 @@ window#waybar {
  * Groups
  * ----------------------------------------------------- */
 #custom-weather,
-#custom-network,
-#custom-tailscale,
 #nowplaying,
 #hardware,
 #workspaces {
@@ -63,28 +66,9 @@ window#waybar {
 }
 
 #custom-weather,
-#custom-network,
-#custom-tailscale,
 #nowplaying,
 #hardware {
   margin-left: 5px;
-}
-
-#custom-tailscale {
-  padding: 0 10px;
-}
-
-#custom-tailscale.connected {
-  color: #a6e3a1;
-}
-
-#custom-tailscale.down,
-#custom-tailscale.stopped {
-  color: #9399b2;
-}
-
-#custom-tailscale.not-installed {
-  color: #f38ba8;
 }
 
 #nowplaying {

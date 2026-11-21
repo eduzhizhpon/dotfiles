@@ -115,8 +115,51 @@ case "$action" in
     notify|get)
         notify_brightness
         ;;
+    menu|rofi)
+        brightness=""
+        if command -v brightnessctl &>/dev/null; then
+            brightness=$(brightnessctl -m 2>/dev/null | grep 'backlight' | head -n 1 | awk -F, '{print $4}' | tr -d '%' || true)
+            [ -z "$brightness" ] && brightness=$(brightnessctl -m 2>/dev/null | head -n 1 | awk -F, '{print $4}' | tr -d '%' || true)
+        fi
+        nl_status=""
+        if [ -x "$HOME/.config/my-wm/scripts/mwm-nightlight" ]; then
+            nl_status=$("$HOME/.config/my-wm/scripts/mwm-nightlight" status-line 2>/dev/null || true)
+        fi
+
+        opt_nl_auto="󰖔  Luz Nocturna: Modo Automático (19:00 - 06:30)"
+        opt_nl_4500="󰌵  Luz Nocturna: Activar Cálido Suave (4500K)"
+        opt_nl_3800="󰖔  Luz Nocturna: Activar Noche Estándar (3800K)"
+        opt_nl_3200="󰽥  Luz Nocturna: Activar Noche Intenso (3200K)"
+        opt_nl_off="☀️  Luz Nocturna: Desactivar (6500K Normal)"
+        opt_b_100="🔆  Brillo de Pantalla: 100%"
+        opt_b_75="🔆  Brillo de Pantalla: 75%"
+        opt_b_50="🔅  Brillo de Pantalla: 50%"
+        opt_b_25="🔅  Brillo de Pantalla: 25%"
+
+        menu_items="${opt_nl_auto}\n${opt_nl_4500}\n${opt_nl_3800}\n${opt_nl_3200}\n${opt_nl_off}\n${opt_b_100}\n${opt_b_75}\n${opt_b_50}\n${opt_b_25}"
+        prompt="Brillo (${brightness:-?}%)"
+        [ -n "$nl_status" ] && prompt="${prompt} | ${nl_status}"
+
+        chosen=$(echo -e "$menu_items" | rofi -dmenu -i -p "$prompt" -selected-row 0) || exit 0
+        [ -z "$chosen" ] && exit 0
+
+        case "$chosen" in
+            "$opt_nl_auto") "$HOME/.config/my-wm/scripts/mwm-nightlight" auto ;;
+            "$opt_nl_4500") "$HOME/.config/my-wm/scripts/mwm-nightlight" on 4500 ;;
+            "$opt_nl_3800") "$HOME/.config/my-wm/scripts/mwm-nightlight" on 3800 ;;
+            "$opt_nl_3200") "$HOME/.config/my-wm/scripts/mwm-nightlight" on 3200 ;;
+            "$opt_nl_off")  "$HOME/.config/my-wm/scripts/mwm-nightlight" off ;;
+            "$opt_b_100")   "$0" set 100% ;;
+            "$opt_b_75")    "$0" set 75% ;;
+            "$opt_b_50")    "$0" set 50% ;;
+            "$opt_b_25")    "$0" set 25% ;;
+        esac
+        ;;
+    nightlight-toggle|nl-toggle)
+        "$HOME/.config/my-wm/scripts/mwm-nightlight" toggle
+        ;;
     *)
-        echo "Usage: $0 {up|down|set <val>|kbd-up|kbd-down|notify} [step]" >&2
+        echo "Usage: $0 {up|down|set <val>|kbd-up|kbd-down|menu|nightlight-toggle|notify} [step]" >&2
         exit 1
         ;;
 esac

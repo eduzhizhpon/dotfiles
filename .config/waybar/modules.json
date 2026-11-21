@@ -46,21 +46,17 @@
     "interval": 3600,
     "hide-empty-text": true
   },
-  "custom/tailscale": {
+  "custom/network": {
+    "disable-scroll": true,
+    "on-scroll-up": "",
+    "on-scroll-down": "",
     "format": "{}",
     "return-type": "json",
-    "exec": "$HOME/.config/waybar/scripts/mwm-tailscale-status",
-    "interval": 10,
+    "exec": "$HOME/.config/waybar/scripts/mwm-toolbar status network",
+    "interval": 5,
     "signal": 8,
-    "on-click": "$HOME/.config/waybar/scripts/mwm-tailscale-menu",
+    "on-click": "$HOME/.config/waybar/scripts/mwm-toolbar menu network",
     "tooltip": true
-  },
-  "custom/network": {
-    "exec": "$HOME/.config/waybar/scripts/mwm-get-ip",
-    "interval": 3600,
-    "on-click": "$HOME/.config/waybar/scripts/mwm-get-ip -next",
-    "on-scroll-up": "$HOME/.config/waybar/scripts/mwm-get-ip -prev",
-    "on-scroll-down": "$HOME/.config/waybar/scripts/mwm-get-ip -next"
   },
   "pulseaudio": {
     "format": "󰕾 {volume}%",
@@ -87,7 +83,11 @@
       "",
       ""
     ],
-    "scroll-step": 1
+    "scroll-step": 1,
+    "on-click": "$HOME/.config/my-wm/scripts/mwm-brightness menu",
+    "on-click-right": "$HOME/.config/my-wm/scripts/mwm-brightness nightlight-toggle",
+    "tooltip": true,
+    "tooltip-format": "Brillo: {percent}%\nClick izq: Luz Nocturna y Brillo\nClick der: Alternar Luz Nocturna"
   },
   "battery": {
     "disable-scroll": true,
@@ -103,7 +103,11 @@
       "",
       ""
     ],
-    "interval": 20
+    "interval": 20,
+    "on-click": "$HOME/.config/my-wm/scripts/mwm-power menu",
+    "on-click-right": "$HOME/.config/my-wm/scripts/mwm-power cycle",
+    "on-click-middle": "$HOME/.config/my-wm/scripts/mwm-power auto",
+    "tooltip-format": "Batería: {capacity}% ({timeTo})\nConsumo: {power:.1f}W\nClick izq: Menú de rendimiento (Batería/Cable)\nClick der: Alternar perfil rápido\nClick central: Modo automático"
   },
   "clock": {
     "format": "{:%m/%d %H:%M:%S}",

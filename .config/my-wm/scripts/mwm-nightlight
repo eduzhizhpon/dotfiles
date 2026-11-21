@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# mwm-nightlight: Multi-WM Night Light / Blue Light Filter Controller
+#                 Supports automatic schedule (e.g. 19:00 - 06:30), manual
+#                 temperature presets (4500K, 3800K, 3200K), and multi-backend
+#                 execution (wlsunset, gammastep, hyprsunset, redshift).
+# ==============================================================================
+
+set -uo pipefail
+
+CONFIG_DIR="$HOME/.config/my-wm/configs"
+CONFIG_FILE="$CONFIG_DIR/nightlight.json"
+
+NOTIFY_TIMEOUT=2000
+NOTIFY_REPLACE_ID=1005
+
+mkdir -p "$CONFIG_DIR"
+
+init_config() {
+    if [ ! -f "$CONFIG_FILE" ]; then
+        cat <<EOF > "$CONFIG_FILE"
+{
+  "mode": "auto",
+  "temp_night": 3800,
+  "temp_day": 6500,
+  "schedule_start": "19:00",
+  "schedule_end": "06:30"
+}
+EOF
+    fi
+}
+
+load_config() {
+    init_config
+    NL_MODE=$(jq -r '.mode // "auto"' "$CONFIG_FILE" 2>/dev/null || echo "auto")
+    NL_TEMP=$(jq -r '.temp_night // 3800' "$CONFIG_FILE" 2>/dev/null || echo 3800)
+    NL_DAY=$(jq -r '.temp_day // 6500' "$CONFIG_FILE" 2>/dev/null || echo 6500)
+    NL_START=$(jq -r '.schedule_start // "19:00"' "$CONFIG_FILE" 2>/dev/null || echo "19:00")
+    NL_END=$(jq -r '.schedule_end // "06:30"' "$CONFIG_FILE" 2>/dev/null || echo "06:30")
+}
+
+save_config() {
+    local tmp_file
+    tmp_file="$(mktemp)"
+    jq -n \
+        --arg mode "$NL_MODE" \
+        --argjson temp "$NL_TEMP" \
+        --argjson day "$NL_DAY" \
+        --arg start "$NL_START" \
+        --arg end "$NL_END" \
+        '{mode: $mode, temp_night: $temp, temp_day: $day, schedule_start: $start, schedule_end: $end}' > "$tmp_file"
+    mv "$tmp_file" "$CONFIG_FILE"
+}
+
+notify_nl() {
+    local title="$1"
+    local body="$2"
+    local icon="${3:-🌙}"
+    if command -v notify-send &>/dev/null; then
+        notify-send \
+            -h string:x-dunst-stack-tag:nightlight \
+            -t "$NOTIFY_TIMEOUT" \
+            -r "$NOTIFY_REPLACE_ID" \
+            -u low \
+            "$title" \
+            "$icon  $body"
+    fi
+}
+
+detect_backend() {
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        if command -v wlsunset &>/dev/null; then
+            echo "wlsunset"
+            return 0
+        elif command -v gammastep &>/dev/null; then
+            echo "gammastep"
+            return 0
+        elif command -v hyprsunset &>/dev/null && pgrep -x "Hyprland" >/dev/null 2>&1; then
+            echo "hyprsunset"
+            return 0
+        fi
+    else
+        if command -v redshift &>/dev/null; then
+            echo "redshift"
+            return 0
+        elif command -v gammastep &>/dev/null; then
+            echo "gammastep"
+            return 0
+        fi
+    fi
+    echo "none"
+}
+
+stop_backends() {
+    killall -q wlsunset gammastep hyprsunset redshift 2>/dev/null || true
+    while pgrep -x "wlsunset|gammastep|hyprsunset" >/dev/null 2>&1; do sleep 0.1; done
+}
+
+is_running() {
+    pgrep -x "wlsunset" >/dev/null 2>&1 || \
+    pgrep -x "gammastep" >/dev/null 2>&1 || \
+    pgrep -x "hyprsunset" >/dev/null 2>&1
+}
+
+# Apply current configuration
+cmd_apply() {
+    local notify_flag="${1:-true}"
+    load_config
+    local backend
+    backend=$(detect_backend)
+
+    if [ "$backend" = "none" ]; then
+        if [ "$notify_flag" = "true" ]; then
+            notify_nl "Luz Nocturna" "Falta instalar <b>wlsunset</b> (ejecuta: ~/mwm.sh -m core)" ""
+        fi
+        return 1
+    fi
+
+    stop_backends
+
+    case "$NL_MODE" in
+        auto)
+            case "$backend" in
+                wlsunset)
+                    nohup wlsunset -t "$NL_TEMP" -T "$NL_DAY" -S "$NL_END" -s "$NL_START" >/dev/null 2>&1 &
+                    disown
+                    ;;
+                gammastep)
+                    nohup gammastep -O "$NL_TEMP" >/dev/null 2>&1 &
+                    disown
+                    ;;
+                hyprsunset)
+                    nohup hyprsunset -t "$NL_TEMP" >/dev/null 2>&1 &
+                    disown
+                    ;;
+                redshift)
+                    redshift -P -O "$NL_TEMP" >/dev/null 2>&1 || true
+                    ;;
+            esac
+            [ "$notify_flag" = "true" ] && notify_nl "Luz Nocturna: Automática" "Horario: <b>${NL_START} - ${NL_END}</b> (${NL_TEMP}K)" "🌗"
+            ;;
+        on)
+            case "$backend" in
+                wlsunset)
+                    # Force night temperature 24/7 by setting T = t + 1
+                    nohup wlsunset -t "$NL_TEMP" -T "$((NL_TEMP + 1))" >/dev/null 2>&1 &
+                    disown
+                    ;;
+                gammastep)
+                    nohup gammastep -O "$NL_TEMP" >/dev/null 2>&1 &
+                    disown
+                    ;;
+                hyprsunset)
+                    nohup hyprsunset -t "$NL_TEMP" >/dev/null 2>&1 &
+                    disown
+                    ;;
+                redshift)
+                    redshift -P -O "$NL_TEMP" >/dev/null 2>&1 || true
+                    ;;
+            esac
+            [ "$notify_flag" = "true" ] && notify_nl "Luz Nocturna: Activada" "Filtro azul activo a <b>${NL_TEMP}K</b>" "🌙"
+            ;;
+        off)
+            if [ "$backend" = "redshift" ]; then
+                redshift -x >/dev/null 2>&1 || true
+            fi
+            [ "$notify_flag" = "true" ] && notify_nl "Luz Nocturna: Desactivada" "Temperatura normal (${NL_DAY}K)" "☀️"
+            ;;
+    esac
+}
+
+cmd_toggle() {
+    load_config
+    if [ "$NL_MODE" = "off" ]; then
+        NL_MODE="on"
+    elif [ "$NL_MODE" = "on" ]; then
+        NL_MODE="off"
+    else
+        # If in auto mode, toggle to forced ON
+        NL_MODE="on"
+    fi
+    save_config
+    cmd_apply "true"
+}
+
+cmd_status_line() {
+    load_config
+    local backend
+    backend=$(detect_backend)
+    if [ "$backend" = "none" ]; then
+        echo "󰌵 Luz Nocturna: wlsunset no instalado"
+        return 0
+    fi
+    case "$NL_MODE" in
+        auto) echo "󰖔 Luz Nocturna: Auto (${NL_START}-${NL_END} • ${NL_TEMP}K)" ;;
+        on)   echo "󰖔 Luz Nocturna: Activa (${NL_TEMP}K)" ;;
+        off)  echo "󰌶 Luz Nocturna: Desactivada" ;;
+    esac
+}
+
+action="${1:-apply}"
+
+case "$action" in
+    apply|init)
+        cmd_apply "${2:-false}"
+        ;;
+    toggle)
+        cmd_toggle
+        ;;
+    on)
+        load_config
+        [ -n "${2:-}" ] && NL_TEMP="$2"
+        NL_MODE="on"
+        save_config
+        cmd_apply "true"
+        ;;
+    off)
+        load_config
+        NL_MODE="off"
+        save_config
+        cmd_apply "true"
+        ;;
+    auto)
+        load_config
+        [ -n "${2:-}" ] && NL_TEMP="$2"
+        NL_MODE="auto"
+        save_config
+        cmd_apply "true"
+        ;;
+    status-line)
+        cmd_status_line
+        ;;
+    *)
+        echo "Usage: $0 {apply|toggle|on [temp]|off|auto [temp]|status-line}" >&2
+        exit 1
+        ;;
+esac

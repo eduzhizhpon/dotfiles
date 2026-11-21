@@ -1,8 +1,6 @@
 {
   "modules-left": [
-    "hyprland/workspaces",
-    "custom/tailscale",
-    "custom/network"
+    "hyprland/workspaces"
   ],
   "modules-center": [
     "hyprland/window"

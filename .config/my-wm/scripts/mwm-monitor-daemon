@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# mwm-monitor-daemon: Multi-WM Hotplug Monitor & Waybar Daemon (Sway & Hyprland)
+# Description: Listens in real-time to monitor connection/disconnection events
+#              (HDMI, DisplayPort, etc.) via Sway IPC or Hyprland IPC socket2
+#              and automatically re-applies monitor layouts and reloads Waybar.
+# ==============================================================================
+
+set -uo pipefail
+
+# Prevent duplicate daemon instances
+exec 202>/tmp/mwm-monitor-daemon.lock
+flock -n 202 || exit 0
+
+[ -f ~/.device/.env ] && source ~/.device/.env
+
+get_monitors_signature() {
+    if [[ "${XDG_CURRENT_DESKTOP:-}" == *"Hyprland"* ]] || pgrep -x "hyprland" >/dev/null 2>&1 || pgrep -x "Hyprland" >/dev/null 2>&1; then
+        hyprctl monitors -j 2>/dev/null | jq -r '[.[] | "\(.name):\(.width)x\(.height)"] | sort | join(",")' 2>/dev/null || true
+    elif [[ "${XDG_CURRENT_DESKTOP:-}" == *"sway"* ]] || pgrep -x "sway" >/dev/null 2>&1; then
+        swaymsg -t get_outputs 2>/dev/null | jq -r '[.[] | select(.active == true) | "\(.name):\(.current_mode.width)x\(.current_mode.height)"] | sort | join(",")' 2>/dev/null || true
+    fi
+}
+
+LAST_SIG="$(get_monitors_signature)"
+
+handle_monitor_change() {
+    # Brief settle delay so EDID and mode negotiation finish
+    sleep 0.6
+
+    local current_sig
+    current_sig="$(get_monitors_signature)"
+
+    # Only reload if the active monitors or their resolutions actually changed
+    if [ -n "$current_sig" ] && [ "$current_sig" != "$LAST_SIG" ]; then
+        echo "[mwm-monitor-daemon] Monitor topology changed: '$LAST_SIG' -> '$current_sig'"
+        LAST_SIG="$current_sig"
+
+        # 1. Re-apply Sway output configuration & workspace assignments if on Sway
+        if pgrep -x "sway" >/dev/null 2>&1 && [ -x "$HOME/.config/sway/scripts/config.sh" ]; then
+            bash "$HOME/.config/sway/scripts/config.sh" >/dev/null 2>&1 || true
+        fi
+
+        # 2. Regenerate /tmp/waybar-config.jsonc and relaunch Waybar across all active monitors
+        if [ -x "$HOME/.config/waybar/launch.sh" ]; then
+            bash "$HOME/.config/waybar/launch.sh" >/dev/null 2>&1 &
+        fi
+    fi
+}
+
+watch_sway() {
+    echo "[mwm-monitor-daemon] Listening to Sway IPC output events..."
+    swaymsg -t subscribe -m '["output"]' 2>/dev/null | while IFS= read -r _event; do
+        handle_monitor_change
+    done
+}
+
+watch_hyprland() {
+    local socket_path=""
+    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+        if [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr/${HYPRLAND_INSTANCE_SIGNATURE}/.socket2.sock" ]; then
+            socket_path="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr/${HYPRLAND_INSTANCE_SIGNATURE}/.socket2.sock"
+        elif [ -S "/tmp/hypr/${HYPRLAND_INSTANCE_SIGNATURE}/.socket2.sock" ]; then
+            socket_path="/tmp/hypr/${HYPRLAND_INSTANCE_SIGNATURE}/.socket2.sock"
+        fi
+    fi
+
+    if [ -n "$socket_path" ] && command -v python3 &>/dev/null; then
+        echo "[mwm-monitor-daemon] Listening to Hyprland IPC socket2 ($socket_path)..."
+        python3 -u -c '
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+f = s.makefile("r", encoding="utf-8", errors="replace")
+for line in f:
+    if line.startswith(("monitoradded>>", "monitorremoved>>")):
+        print(line.strip(), flush=True)
+' "$socket_path" 2>/dev/null | while IFS= read -r _event; do
+            handle_monitor_change
+        done
+    else
+        # Fallback polling if socket2 is unavailable
+        sleep 3
+        handle_monitor_change
+    fi
+}
+
+# Main supervision loop
+while true; do
+    if [[ "${XDG_CURRENT_DESKTOP:-}" == *"sway"* ]] || pgrep -x "sway" >/dev/null 2>&1; then
+        watch_sway
+    elif [[ "${XDG_CURRENT_DESKTOP:-}" == *"Hyprland"* ]] || pgrep -x "hyprland" >/dev/null 2>&1 || pgrep -x "Hyprland" >/dev/null 2>&1; then
+        watch_hyprland
+    fi
+    sleep 2
+done

@@ -1,0 +1,243 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# mwm-toolbar: Modular Waybar Toolbar & Domain Plugin Orchestrator
+# Description: Dynamically aggregates status, concise tooltips, and Rofi menus
+#              from independent plugins under ~/.config/waybar/toolbar/<domain>/plugins/*.sh.
+#              Plugins whose dependencies are not installed are silently skipped.
+# ==============================================================================
+
+set -uo pipefail
+
+WAYBAR_DIR="$HOME/.config/waybar"
+TOOLBAR_DIR="$WAYBAR_DIR/toolbar"
+
+# Shared helpers exposed to all plugins
+notify_toolbar() {
+    local title="$1"
+    local body="$2"
+    if command -v notify-send &>/dev/null; then
+        notify-send -t 2500 -u low "$title" "$body"
+    fi
+}
+
+copy_to_clipboard() {
+    local text="$1"
+    if command -v wl-copy &>/dev/null; then
+        echo -n "$text" | wl-copy
+    elif command -v xclip &>/dev/null; then
+        echo -n "$text" | xclip -selection clipboard
+    fi
+}
+
+refresh_toolbar() {
+    local sig="${1:-8}"
+    pkill -RTMIN+"${sig}" waybar 2>/dev/null || true
+}
+
+# Load all enabled and installed plugins for a given domain
+load_domain_plugins() {
+    local domain_dir="$1"
+    local plugins_dir="$domain_dir/plugins"
+    ACTIVE_PLUGINS=()
+
+    [ -d "$plugins_dir" ] || return 0
+
+    for plugin_file in "$plugins_dir"/*.sh; do
+        [ -f "$plugin_file" ] || continue
+        local p_id
+        p_id=$(basename "$plugin_file" .sh)
+
+        # Unset previous plugin functions
+        unset -f plugin_is_available plugin_bar plugin_tooltip plugin_menu_items plugin_menu_handle 2>/dev/null || true
+
+        # Source plugin in subshell or check availability
+        # We prefix functions by sourcing into isolated namespaces or evaluating per-plugin
+        if (
+            # shellcheck source=/dev/null
+            source "$plugin_file"
+            if declare -F plugin_is_available >/dev/null; then
+                plugin_is_available
+            else
+                return 0
+            fi
+        ); then
+            ACTIVE_PLUGINS+=("$plugin_file")
+        fi
+    done
+}
+
+# Command: check <domain>
+# Exits 0 if the domain exists and has at least one available plugin
+cmd_check() {
+    local domain="$1"
+    local domain_dir="$TOOLBAR_DIR/$domain"
+    [ -d "$domain_dir" ] || exit 1
+
+    load_domain_plugins "$domain_dir"
+    [ "${#ACTIVE_PLUGINS[@]}" -gt 0 ] || exit 1
+    exit 0
+}
+
+# Command: status <domain>
+# Outputs Waybar JSON {"text", "tooltip", "class"} by combining active plugins
+cmd_status() {
+    local domain="$1"
+    local domain_dir="$TOOLBAR_DIR/$domain"
+
+    if [ ! -d "$domain_dir" ]; then
+        printf '{"text": "", "tooltip": "", "class": "empty"}\n'
+        exit 0
+    fi
+
+    load_domain_plugins "$domain_dir"
+    if [ "${#ACTIVE_PLUGINS[@]}" -eq 0 ]; then
+        printf '{"text": "", "tooltip": "", "class": "hidden"}\n'
+        exit 0
+    fi
+
+    local primary_text=""
+    local primary_class="default"
+    local badge_texts=()
+    local tooltip_lines=()
+
+    for plugin_file in "${ACTIVE_PLUGINS[@]}"; do
+        unset -f plugin_is_available plugin_bar plugin_tooltip plugin_menu_items plugin_menu_handle 2>/dev/null || true
+        # shellcheck source=/dev/null
+        source "$plugin_file"
+
+        if declare -F plugin_bar >/dev/null; then
+            local bar_out
+            bar_out="$(plugin_bar 2>/dev/null || true)"
+            if [ -n "$bar_out" ]; then
+                local p_text="${bar_out%%|*}"
+                local rest="${bar_out#*|}"
+                local p_class="${rest%%|*}"
+                local p_badge=""
+                [[ "$rest" == *"|"* ]] && p_badge="${rest#*|}"
+
+                if [ -z "$primary_text" ] && [ -n "$p_text" ]; then
+                    primary_text="$p_text"
+                    [ -n "$p_class" ] && primary_class="$p_class"
+                elif [ -n "$p_badge" ]; then
+                    badge_texts+=("$p_badge")
+                fi
+            fi
+        fi
+
+        if declare -F plugin_tooltip >/dev/null; then
+            local tip_out
+            tip_out="$(plugin_tooltip 2>/dev/null || true)"
+            if [ -n "$tip_out" ]; then
+                tooltip_lines+=("$tip_out")
+            fi
+        fi
+    done
+
+    local full_text="$primary_text"
+    if [ "${#badge_texts[@]}" -gt 0 ]; then
+        full_text="${full_text} $(IFS=' '; echo "${badge_texts[*]}")"
+    fi
+
+    local full_tooltip=""
+    for i in "${!tooltip_lines[@]}"; do
+        if [ "$i" -eq 0 ]; then
+            full_tooltip="${tooltip_lines[$i]}"
+        else
+            full_tooltip="${full_tooltip}"$'\n'"${tooltip_lines[$i]}"
+        fi
+    done
+
+    jq -n -c \
+        --arg text "$full_text" \
+        --arg tooltip "$full_tooltip" \
+        --arg class "$primary_class" \
+        '{text: $text, tooltip: $tooltip, class: $class}'
+}
+
+# Command: menu <domain>
+# Opens unified Rofi dialog combining all active plugins in the domain
+cmd_menu() {
+    local domain="$1"
+    local domain_dir="$TOOLBAR_DIR/$domain"
+    [ -d "$domain_dir" ] || exit 1
+
+    local domain_title="$domain"
+    local domain_signal=8
+    if [ -f "$domain_dir/button.json" ]; then
+        domain_title=$(jq -r '.title // "'"$domain"'"' "$domain_dir/button.json" 2>/dev/null || echo "$domain")
+        domain_signal=$(jq -r '.waybar.signal // 8' "$domain_dir/button.json" 2>/dev/null || echo 8)
+    fi
+
+    load_domain_plugins "$domain_dir"
+    [ "${#ACTIVE_PLUGINS[@]}" -gt 0 ] || exit 0
+
+    local menu_entries=()
+    for plugin_file in "${ACTIVE_PLUGINS[@]}"; do
+        unset -f plugin_is_available plugin_bar plugin_tooltip plugin_menu_items plugin_menu_handle 2>/dev/null || true
+        # shellcheck source=/dev/null
+        source "$plugin_file"
+
+        if declare -F plugin_menu_items >/dev/null; then
+            while IFS= read -r item; do
+                [ -n "$item" ] && menu_entries+=("$item")
+            done < <(plugin_menu_items 2>/dev/null || true)
+        fi
+    done
+
+    [ "${#menu_entries[@]}" -gt 0 ] || exit 0
+
+    local chosen
+    chosen=$(printf "%s\n" "${menu_entries[@]}" | rofi -dmenu -i -p "$domain_title" -selected-row 0) || exit 0
+    [ -z "$chosen" ] && exit 0
+
+    # Dispatch chosen item to each plugin until one handles it (returns 0)
+    for plugin_file in "${ACTIVE_PLUGINS[@]}"; do
+        unset -f plugin_is_available plugin_bar plugin_tooltip plugin_menu_items plugin_menu_handle 2>/dev/null || true
+        # shellcheck source=/dev/null
+        source "$plugin_file"
+
+        if declare -F plugin_menu_handle >/dev/null; then
+            if plugin_menu_handle "$chosen"; then
+                sleep 0.2
+                refresh_toolbar "$domain_signal"
+                exit 0
+            fi
+        fi
+    done
+}
+
+# Command: list-domains
+# Lists all valid domains that have at least one active plugin
+cmd_list_domains() {
+    [ -d "$TOOLBAR_DIR" ] || exit 0
+    for d in "$TOOLBAR_DIR"/*; do
+        [ -d "$d" ] || continue
+        local domain
+        domain=$(basename "$d")
+        if (cmd_check "$domain") 2>/dev/null; then
+            echo "$domain"
+        fi
+    done
+}
+
+action="${1:-}"
+domain="${2:-}"
+
+case "$action" in
+    status)
+        cmd_status "$domain"
+        ;;
+    menu)
+        cmd_menu "$domain"
+        ;;
+    check)
+        cmd_check "$domain"
+        ;;
+    list-domains)
+        cmd_list_domains
+        ;;
+    *)
+        echo "Usage: $0 {status|menu|check} <domain> | list-domains" >&2
+        exit 1
+        ;;
+esac

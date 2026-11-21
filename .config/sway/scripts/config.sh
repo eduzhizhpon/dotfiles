@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+[ -f ~/.device/.env ] && source ~/.device/.env
+if [ -z "$DEVICE" ]; then
+    DEVICE="scarlet"
+fi
+
 JSON_CONF="$HOME/.config/my-wm/configs/$DEVICE.json"
 DEVICE_MONITOR_CONF="$HOME/.config/sway/configs/$DEVICE.conf"
 
@@ -7,12 +12,36 @@ DEVICE_MONITOR_CONF="$HOME/.config/sway/configs/$DEVICE.conf"
 if [ -f "$JSON_CONF" ]; then
     echo "Loading JSON monitor config: $JSON_CONF"
     
-    # Process outputs
+    # Process outputs (mode, position, transform)
     jq -r '.monitors | to_entries[] | .key as $k | .value | (if .mode then " mode \(.mode)" else "" end) + (if .position then " position \(.position)" else "" end) + (if .transform then " transform \(.transform)" else "" end) | if length > 0 then "output \($k)" + . else empty end' "$JSON_CONF" | \
     while read -r cmd; do
         echo "$cmd"
         swaymsg "$cmd"
     done
+
+    # Process relative side positioning (e.g. "side": "left" or "right")
+    primary_mon=$(jq -r '.monitors | to_entries[] | select(.value.primary == true) | .key' "$JSON_CONF" | head -n 1)
+    [ -z "$primary_mon" ] && primary_mon="eDP-1"
+    primary_width=$(swaymsg -t get_outputs | jq -r ".[] | select(.name == \"$primary_mon\") | .current_mode.width // 1920" | head -n 1)
+    [ -z "$primary_width" ] || [ "$primary_width" = "null" ] && primary_width=1920
+
+    while IFS="|" read -r mon side; do
+        [ -z "$mon" ] && continue
+        # Check if monitor is currently connected/active
+        if swaymsg -t get_outputs | jq -e ".[] | select(.name == \"$mon\" and .active == true)" >/dev/null 2>&1; then
+            mon_width=$(swaymsg -t get_outputs | jq -r ".[] | select(.name == \"$mon\") | .current_mode.width // 1920" | head -n 1)
+            [ -z "$mon_width" ] || [ "$mon_width" = "null" ] && mon_width=1920
+            if [ "$side" = "left" ]; then
+                swaymsg "output $mon position 0 0"
+                swaymsg "output $primary_mon position $mon_width 0"
+            elif [ "$side" = "right" ]; then
+                swaymsg "output $primary_mon position 0 0"
+                swaymsg "output $mon position $primary_width 0"
+            fi
+        else
+            swaymsg "output $primary_mon position 0 0"
+        fi
+    done < <(jq -r '.monitors | to_entries[] | select(.value.side != null and .value.position == null) | "\(.key)|\(.value.side)"' "$JSON_CONF")
 
     # Process workspaces
     jq -r '.monitors | to_entries[] | .key as $k | .value | select(.workspaces != null) | .workspaces[] | "workspace \(. | tostring) output \($k)"' "$JSON_CONF" | \

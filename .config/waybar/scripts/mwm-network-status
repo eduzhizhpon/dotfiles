@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec "$HOME/.config/waybar/scripts/mwm-toolbar" status network "$@"

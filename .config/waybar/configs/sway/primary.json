@@ -1,8 +1,6 @@
 {
   "modules-left": [
-    "sway/workspaces",
-    "custom/tailscale",
-    "custom/network"
+    "sway/workspaces"
   ],
   "modules-center": [
     "sway/window"

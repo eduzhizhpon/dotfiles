@@ -38,7 +38,7 @@
       "bluetooth",
       "pulseaudio",
       "backlight",
-      "network",
+      "custom/network",
       "battery",
       "clock"
     ]

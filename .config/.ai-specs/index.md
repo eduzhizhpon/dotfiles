@@ -20,11 +20,11 @@
 |---|---|---|
 | [`my-wm/scripts/install/`](file:///home/user/.config/my-wm/scripts/install/) | Modular Desktop & Dotfiles Installer Engine (`mwm.sh`) | [Installer & Package Architecture](file:///home/user/.config/.ai-specs/docs/installer-architecture.md) |
 | [`my-wm/theme/`](file:///home/user/.config/my-wm/theme) | Central Theme Contracts (Single Source of Truth) & Compiled Artifacts | [Theme & Font Architecture](file:///home/user/.config/.ai-specs/docs/theme-architecture.md) |
-| [`my-wm/scripts/`](file:///home/user/.config/my-wm/scripts) | Multi-WM Utility Scripts (`mwm-volume`, `mwm-brightness`, `mwm-next-kb-lang`, etc.) | — |
+| [`my-wm/scripts/`](file:///home/user/.config/my-wm/scripts) | Multi-WM Utility Scripts (`mwm-volume`, `mwm-brightness`, `mwm-nightlight`, `mwm-power`, `mwm-monitor-daemon`, `mwm-next-kb-lang`, etc.) | — |
 | [`my-wm/scripts/theme/`](file:///home/user/.config/my-wm/scripts/theme) | Modular Theme Engine & Component Handlers | [Theme Handlers & CLI](file:///home/user/.config/.ai-specs/docs/theme-architecture.md#modular-handlers-scripts) |
-| [`my-wm/configs/`](file:///home/user/.config/my-wm/configs) | Per-device monitor and display workspace configurations (`$DEVICE.json`) | — |
+| [`my-wm/configs/`](file:///home/user/.config/my-wm/configs) | Per-device monitor and display workspace configurations (`$DEVICE.json`), power profiles (`power.json`), and night light config (`nightlight.json`) | — |
 | [`sway/`](file:///home/user/.config/sway) | Sway WM configuration and scripts | — |
-| [`waybar/`](file:///home/user/.config/waybar) | Dynamic Waybar status bar with multi-WM support | — |
+| [`waybar/`](file:///home/user/.config/waybar) | Dynamic Waybar status bar with multi-WM support & modular toolbar plugins (`waybar/toolbar/`) | [Modular Toolbar Architecture](file:///home/user/.config/.ai-specs/docs/toolbar-architecture.md) |
 | [`dunst/`](file:///home/user/.config/dunst) | Dunst notification daemon configuration | — |
 | [`rofi/`](file:///home/user/.config/rofi) | Rofi application launcher and menu themes | — |
 
@@ -43,6 +43,11 @@
    - Modular package sets (`core`, `fonts`, `themes`, `sway`, `hyprland`, `i3`, `bspwm`, `shell`, `apps`, `nvidia`).
    - Fast package validation engine & dry-run reporting.
    - Post-install compilation integration.
+
+3. **[Modular Waybar Toolbar & Plugin Architecture](file:///home/user/.config/.ai-specs/docs/toolbar-architecture.md)**
+   - Two-level plugin system (`waybar/toolbar/<domain>/button.json` & `plugins/*.sh`).
+   - Zero-dependency auto-discovery in `waybar/launch.sh` (buttons and sub-plugins only appear if their underlying tools are installed).
+   - Unified concise tooltips and interactive Rofi dialogs via `mwm-toolbar`.
 
 ---
 

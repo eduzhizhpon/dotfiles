@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 
+[ -f ~/.device/.env ] && source ~/.device/.env
+if [ -z "$DEVICE" ]; then
+  DEVICE="scarlet"
+fi
+
 waybar_path="$HOME/.config/waybar"
 
 exec 200>/tmp/waybar-launch.lock
 flock -n 200 || exit 0
 
-systemctl --user import-environment all
+systemctl --user import-environment DISPLAY WAYLAND_DISPLAY SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP 2>/dev/null || true
 
 killall -q waybar
 while pgrep -x waybar >/dev/null; do sleep 0.1; done
@@ -69,6 +74,58 @@ fi
 configs="[]"
 
 base_config=$(jq -s '.[0] * .[1]' <(echo "$modules_config") <(echo "$primary_specific_config"))
+
+# Dynamically discover and inject modular toolbar buttons (toolbar/*/button.json)
+toolbar_dir="$waybar_path/toolbar"
+toolbar_script="$waybar_path/scripts/mwm-toolbar"
+if [ -d "$toolbar_dir" ] && [ -x "$toolbar_script" ]; then
+  for domain_dir in "$toolbar_dir"/*; do
+    [ -d "$domain_dir" ] || continue
+    btn_json="$domain_dir/button.json"
+    [ -f "$btn_json" ] || continue
+    domain_name=$(basename "$domain_dir")
+
+    mod_name=$(jq -r '.module_name // ("custom/" + .id)' "$btn_json")
+    pos=$(jq -r '.position // "group/hardware"' "$btn_json")
+    before_mod=$(jq -r '.before // empty' "$btn_json")
+    waybar_def=$(jq -c '.waybar // {}' "$btn_json")
+
+    if "$toolbar_script" check "$domain_name" 2>/dev/null; then
+      # 1. Inject or override module definition
+      base_config=$(echo "$base_config" | jq --arg mod "$mod_name" --argjson def "$waybar_def" '.[$mod] = $def')
+
+      # 2. Ensure module is present in its target container (group/* or modules-*)
+      if [[ "$pos" == group/* ]]; then
+        base_config=$(echo "$base_config" | jq --arg grp "$pos" --arg mod "$mod_name" --arg before "$before_mod" '
+          if (.[$grp].modules // [] | index($mod)) != null then .
+          elif ($before != "" and ((.[$grp].modules // []) | index($before)) != null) then
+            (.[$grp].modules | index($before)) as $idx |
+            .[$grp].modules = (.[$grp].modules[:$idx] + [$mod] + .[$grp].modules[$idx:])
+          else
+            .[$grp].modules = ((.[$grp].modules // []) + [$mod])
+          end
+        ')
+      else
+        base_config=$(echo "$base_config" | jq --arg arr "$pos" --arg mod "$mod_name" --arg before "$before_mod" '
+          if (.[$arr] // [] | index($mod)) != null then .
+          elif ($before != "" and ((.[$arr] // []) | index($before)) != null) then
+            (.[$arr] | index($before)) as $idx |
+            .[$arr] = (.[$arr][:$idx] + [$mod] + .[$arr][$idx:])
+          else
+            .[$arr] = ((.[$arr] // []) + [$mod])
+          end
+        ')
+      fi
+    else
+      # Domain has no installed plugins -> remove from bar so no broken button appears
+      if [[ "$pos" == group/* ]]; then
+        base_config=$(echo "$base_config" | jq --arg grp "$pos" --arg mod "$mod_name" 'if .[$grp].modules then .[$grp].modules -= [$mod] else . end')
+      else
+        base_config=$(echo "$base_config" | jq --arg arr "$pos" --arg mod "$mod_name" 'if .[$arr] then .[$arr] -= [$mod] else . end')
+      fi
+    fi
+  done
+fi
 
 primary_monitor=""
 if [ -f "$primary_monitor_path" ]; then

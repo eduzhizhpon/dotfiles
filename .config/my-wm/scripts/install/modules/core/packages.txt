@@ -21,6 +21,8 @@ pavucontrol
 
 # Brightness & Hardware Controls
 brightnessctl
+power-profiles-daemon
+wlsunset
 
 # Clipboard Managers (Wayland & X11)
 cliphist

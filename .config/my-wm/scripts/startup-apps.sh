@@ -42,3 +42,19 @@ if [ "$(command -v megasync)" ]; then
 	megasync & > /dev/null
 fi
 
+# Power & Battery Performance Daemon (auto-switches AC/Battery profiles)
+if [ -x ~/.config/my-wm/scripts/mwm-power ]; then
+    ~/.config/my-wm/scripts/mwm-power daemon >/dev/null 2>&1 &
+fi
+
+# Monitor Hotplug Daemon (auto-reloads Waybar and output layouts on HDMI/DP connect/disconnect)
+if [ -x ~/.config/my-wm/scripts/mwm-monitor-daemon ]; then
+    ~/.config/my-wm/scripts/mwm-monitor-daemon >/dev/null 2>&1 &
+fi
+
+# Night Light / Blue Light Filter (applies saved schedule or temperature)
+if [ -x ~/.config/my-wm/scripts/mwm-nightlight ]; then
+    ~/.config/my-wm/scripts/mwm-nightlight init >/dev/null 2>&1 &
+fi
+
+

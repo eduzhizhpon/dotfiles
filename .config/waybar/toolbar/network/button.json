@@ -1,0 +1,19 @@
+{
+  "id": "network",
+  "title": "Red y Conectividad",
+  "module_name": "custom/network",
+  "position": "group/hardware",
+  "before": "battery",
+  "waybar": {
+    "disable-scroll": true,
+    "on-scroll-up": "",
+    "on-scroll-down": "",
+    "format": "{}",
+    "return-type": "json",
+    "exec": "$HOME/.config/waybar/scripts/mwm-toolbar status network",
+    "on-click": "$HOME/.config/waybar/scripts/mwm-toolbar menu network",
+    "interval": 5,
+    "signal": 8,
+    "tooltip": true
+  }
+}
