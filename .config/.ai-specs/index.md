@@ -22,7 +22,7 @@
 | [`my-wm/theme/`](file:///home/user/.config/my-wm/theme) | Central Theme Contracts (Single Source of Truth) & Compiled Artifacts | [Theme & Font Architecture](file:///home/user/.config/.ai-specs/docs/theme-architecture.md) |
 | [`my-wm/scripts/`](file:///home/user/.config/my-wm/scripts) | Multi-WM Utility Scripts (`mwm-volume`, `mwm-brightness`, `mwm-nightlight`, `mwm-power`, `mwm-monitor-daemon`, `mwm-next-kb-lang`, etc.) | — |
 | [`my-wm/scripts/theme/`](file:///home/user/.config/my-wm/scripts/theme) | Modular Theme Engine & Component Handlers | [Theme Handlers & CLI](file:///home/user/.config/.ai-specs/docs/theme-architecture.md#modular-handlers-scripts) |
-| [`my-wm/configs/`](file:///home/user/.config/my-wm/configs) | Per-device monitor and display workspace configurations (`$DEVICE.json`), power profiles (`power.json`), and night light config (`nightlight.json`) | — |
+| [`my-wm/configs/`](file:///home/user/.config/my-wm/configs) | Per-device monitor and display workspace configurations (`$DEVICE.json`), power profiles (`power.json`), and default night light config (`nightlight.json`; local runtime overrides persist in `${XDG_STATE_HOME:-~/.local/state}/my-wm/nightlight.json`) | — |
 | [`sway/`](file:///home/user/.config/sway) | Sway WM configuration and scripts | — |
 | [`waybar/`](file:///home/user/.config/waybar) | Dynamic Waybar status bar with multi-WM support & modular toolbar plugins (`waybar/toolbar/`) | [Modular Toolbar Architecture](file:///home/user/.config/.ai-specs/docs/toolbar-architecture.md) |
 | [`dunst/`](file:///home/user/.config/dunst) | Dunst notification daemon configuration | — |
@@ -53,7 +53,8 @@
 
 ## Core Rules & Invariants for AI Agents
 
-1. **Single Source of Truth:** Never hardcode fonts or colors directly into client configs (`sway/config`, `waybar/style.css`, `rofi/themes/*.rasi`). Always define them in `~/.config/my-wm/theme/` contracts and consume generated artifacts.
-2. **Git Cleanliness:** Do not mutate tracked dotfiles in-place with `sed` or similar tools (e.g., `dunst/dunstrc`). Use templates or import directives pointing to `~/.config/my-wm/theme/generated/`.
-3. **Multi-WM Compatibility:** All core theme logic must remain WM-agnostic. WM-specific compilation belongs exclusively inside its own handler (e.g., `scripts/theme/sway/` or `scripts/theme/hypr/`).
-4. **Decoupled Reloads:** Compilation scripts must only generate files in `theme/generated/`. Process reloads must be delegated to `scripts/theme/reload.sh` or triggered via the orchestrator `apply.sh`.
+1. **English-Only Standard:** All code, scripts, UI strings (Rofi menus, Waybar tooltips, Dunst notifications), comments, configuration contracts, and documentation MUST be written strictly in English.
+2. **Single Source of Truth:** Never hardcode fonts or colors directly into client configs (`sway/config`, `waybar/style.css`, `rofi/themes/*.rasi`). Always define them in `~/.config/my-wm/theme/` contracts and consume generated artifacts.
+3. **Git Cleanliness:** Do not mutate tracked dotfiles in-place with `sed` or similar tools (e.g., `dunst/dunstrc`). Use templates or import directives pointing to `~/.config/my-wm/theme/generated/`.
+4. **Multi-WM Compatibility:** All core theme logic must remain WM-agnostic. WM-specific compilation belongs exclusively inside its own handler (e.g., `scripts/theme/sway/` or `scripts/theme/hypr/`).
+5. **Decoupled Reloads:** Compilation scripts must only generate files in `theme/generated/`. Process reloads must be delegated to `scripts/theme/reload.sh` or triggered via the orchestrator `apply.sh`.

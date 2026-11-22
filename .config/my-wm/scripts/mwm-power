@@ -140,9 +140,9 @@ get_current_hw_profile() {
 
 profile_label() {
     case "$1" in
-        performance) echo "Máximo Rendimiento" ;;
-        balanced)    echo "Balanceado" ;;
-        power-saver) echo "Ahorro de Energía" ;;
+        performance) echo "Max Performance" ;;
+        balanced)    echo "Balanced" ;;
+        power-saver) echo "Power Saver" ;;
         *)           echo "$1" ;;
     esac
 }
@@ -252,13 +252,13 @@ cmd_apply() {
         label=$(profile_label "$target")
         local icon
         icon=$(profile_icon "$target")
-        local src_label="Batería"
-        [ "$src" = "ac" ] && src_label="Cable (AC)"
+        local src_label="Battery"
+        [ "$src" = "ac" ] && src_label="AC Power"
 
         if [ "$MODE" = "override" ]; then
-            notify_power "Energía: Modo Forzado" "Perfil: <b>${label}</b> (${src_label})" "$icon"
+            notify_power "Power: Forced Mode" "Profile: <b>${label}</b> (${src_label})" "$icon"
         else
-            notify_power "Energía: ${src_label}" "Perfil activo: <b>${label}</b>" "$icon"
+            notify_power "Power: ${src_label}" "Active profile: <b>${label}</b>" "$icon"
         fi
     fi
 }
@@ -305,11 +305,11 @@ EOF
     chmod +x "$setup_script"
     if pkexec "$setup_script" "$APPLY_HELPER" "$(id -un)"; then
         rm -f "$setup_script"
-        notify_power "Permisos Configurados" "Cambio automático de energía sin contraseña habilitado." "✓"
+        notify_power "Permissions Configured" "Passwordless automatic power switching enabled." "✓"
         cmd_apply "false" "true"
     else
         rm -f "$setup_script"
-        notify_power "Error de Configuración" "No se pudieron configurar los permisos automáticos." ""
+        notify_power "Configuration Error" "Could not configure automatic permissions." ""
     fi
 }
 
@@ -325,12 +325,12 @@ cmd_menu() {
     local hw_icon
     hw_icon=$(profile_icon "$hw_prof")
 
-    local src_str="󰁹 Batería"
-    [ "$src" = "ac" ] && src_str=" Cable (AC)"
+    local src_str="󰁹 Battery"
+    [ "$src" = "ac" ] && src_str=" AC Power"
 
-    local mode_str="Automático"
+    local mode_str="Auto"
     if [ "$MODE" = "override" ]; then
-        mode_str="Forzado ($(profile_label "$OVERRIDE_PROFILE"))"
+        mode_str="Forced ($(profile_label "$OVERRIDE_PROFILE"))"
     fi
 
     local bat_label
@@ -339,19 +339,19 @@ cmd_menu() {
     ac_label=$(profile_label "$AC_PROFILE")
 
     # Menu options
-    local opt_force_perf="󰓅  Forzar Máximo Rendimiento ahora (Ignorar Batería)"
-    local opt_auto="󰁪  Modo Automático (Batería: ${bat_label} | Cable: ${ac_label})"
-    local opt_bat_cfg="󰁹  Configurar perfil en Batería [Actual: ${bat_label}]"
-    local opt_ac_cfg="  Configurar perfil en Cable (AC) [Actual: ${ac_label}]"
-    local opt_force_bal="󰾅  Forzar Perfil Balanceado"
-    local opt_force_save="󰾆  Forzar Ahorro de Energía"
-    local opt_setup_perms="  Habilitar cambio automático sin pedir contraseña"
+    local opt_force_perf="󰓅  Force Max Performance Now (Ignore Battery)"
+    local opt_auto="󰁪  Auto Mode (Battery: ${bat_label} | AC: ${ac_label})"
+    local opt_bat_cfg="󰁹  Configure Battery Profile [Current: ${bat_label}]"
+    local opt_ac_cfg="  Configure AC Power Profile [Current: ${ac_label}]"
+    local opt_force_bal="󰾅  Force Balanced Profile"
+    local opt_force_save="󰾆  Force Power Saver Profile"
+    local opt_setup_perms="  Enable Passwordless Auto-Switching"
 
     local menu_list=""
     if [ "$MODE" = "override" ] && [ "$OVERRIDE_PROFILE" = "performance" ]; then
-        menu_list="${opt_auto}\n${opt_force_perf} [ACTIVO]\n${opt_bat_cfg}\n${opt_ac_cfg}\n${opt_force_bal}\n${opt_force_save}"
+        menu_list="${opt_auto}\n${opt_force_perf} [ACTIVE]\n${opt_bat_cfg}\n${opt_ac_cfg}\n${opt_force_bal}\n${opt_force_save}"
     else
-        menu_list="${opt_force_perf}\n${opt_auto} [ACTIVO]\n${opt_bat_cfg}\n${opt_ac_cfg}\n${opt_force_bal}\n${opt_force_save}"
+        menu_list="${opt_force_perf}\n${opt_auto} [ACTIVE]\n${opt_bat_cfg}\n${opt_ac_cfg}\n${opt_force_bal}\n${opt_force_save}"
     fi
 
     # Show setup permissions option if passwordless helper is not configured yet
@@ -406,21 +406,21 @@ menu_select_profile() {
     local target_source="$1" # "bat" or "ac"
     load_config
 
-    local title="Perfil para Batería"
+    local title="Battery Profile"
     local current_val="$BAT_PROFILE"
     if [ "$target_source" = "ac" ]; then
-        title="Perfil para Cable (AC)"
+        title="AC Power Profile"
         current_val="$AC_PROFILE"
     fi
 
-    local p_perf="󰓅  Máximo Rendimiento (Performance - Turbo 100%)"
-    local p_bal="󰾅  Balanceado (Balanced - Recomendado)"
-    local p_save="󰾆  Ahorro de Energía (Power Saver)"
-    local p_back="󰌍  Volver"
+    local p_perf="󰓅  Max Performance (Performance - Turbo 100%)"
+    local p_bal="󰾅  Balanced (Recommended)"
+    local p_save="󰾆  Power Saver"
+    local p_back="󰌍  Back"
 
-    [ "$current_val" = "performance" ] && p_perf="${p_perf} [ACTUAL]"
-    [ "$current_val" = "balanced" ] && p_bal="${p_bal} [ACTUAL]"
-    [ "$current_val" = "power-saver" ] && p_save="${p_save} [ACTUAL]"
+    [ "$current_val" = "performance" ] && p_perf="${p_perf} [CURRENT]"
+    [ "$current_val" = "balanced" ] && p_bal="${p_bal} [CURRENT]"
+    [ "$current_val" = "power-saver" ] && p_save="${p_save} [CURRENT]"
 
     local sub_chosen
     sub_chosen=$(echo -e "${p_perf}\n${p_bal}\n${p_save}\n${p_back}" | rofi -dmenu -i -p "$title" -selected-row 0) || exit 0
@@ -449,9 +449,9 @@ menu_select_profile() {
         if [ "$cur_src" = "$target_source" ]; then
             cmd_apply "true" "true"
         else
-            local src_name="Batería"
-            [ "$target_source" = "ac" ] && src_name="Cable (AC)"
-            notify_power "Configuración Guardada" "Perfil en <b>${src_name}</b>: $(profile_label "$new_prof")" "$(profile_icon "$new_prof")"
+            local src_name="Battery"
+            [ "$target_source" = "ac" ] && src_name="AC Power"
+            notify_power "Configuration Saved" "Profile on <b>${src_name}</b>: $(profile_label "$new_prof")" "$(profile_icon "$new_prof")"
             refresh_waybar
         fi
     fi
@@ -523,15 +523,15 @@ cmd_status() {
     [ -e /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor ] && gov=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo "n/a")
 
     cat <<EOF
-Fuente actual     : $src
-Modo de gestión   : $MODE
-Perfil activo     : $hw_prof ($(profile_label "$hw_prof"))
-Perfil en Batería : $BAT_PROFILE ($(profile_label "$BAT_PROFILE"))
-Perfil en Cable   : $AC_PROFILE ($(profile_label "$AC_PROFILE"))
+Current Source    : $src
+Management Mode   : $MODE
+Active Profile    : $hw_prof ($(profile_label "$hw_prof"))
+Battery Profile   : $BAT_PROFILE ($(profile_label "$BAT_PROFILE"))
+AC Power Profile  : $AC_PROFILE ($(profile_label "$AC_PROFILE"))
 ACPI Platform     : $plat
 CPU Governor      : $gov
 CPU EPP           : $epp
-Frecuencia CPU0   : ${freq_ghz} GHz
+CPU0 Frequency    : ${freq_ghz} GHz
 EOF
 }
 

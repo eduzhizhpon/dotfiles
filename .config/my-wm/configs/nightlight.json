@@ -1,7 +1,13 @@
 {
   "mode": "auto",
-  "temp_night": 3200,
+  "temp_night": 5500,
   "temp_day": 6500,
+  "step": 250,
+  "presets": {
+    "soft": 4500,
+    "standard": 3800,
+    "intense": 3200
+  },
   "schedule_start": "19:00",
   "schedule_end": "06:30"
 }

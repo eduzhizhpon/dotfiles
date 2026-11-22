@@ -1,28 +1,37 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # mwm-nightlight: Multi-WM Night Light / Blue Light Filter Controller
-#                 Supports automatic schedule (e.g. 19:00 - 06:30), manual
-#                 temperature presets (4500K, 3800K, 3200K), and multi-backend
-#                 execution (wlsunset, gammastep, hyprsunset, redshift).
+#                 Supports automatic schedule (e.g. 19:00 - 06:30), parameterized
+#                 temperature presets (soft, standard, intense), custom user
+#                 stepper (+/- 500K between intense and temp_day), default reset,
+#                 and multi-backend execution (wlsunset, gammastep, hyprsunset, redshift).
 # ==============================================================================
 
 set -uo pipefail
 
-CONFIG_DIR="$HOME/.config/my-wm/configs"
-CONFIG_FILE="$CONFIG_DIR/nightlight.json"
+DEFAULT_CONFIG_DIR="$HOME/.config/my-wm/configs"
+DEFAULT_CONFIG_FILE="$DEFAULT_CONFIG_DIR/nightlight.json"
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/my-wm"
+STATE_FILE="$STATE_DIR/nightlight.json"
 
 NOTIFY_TIMEOUT=2000
 NOTIFY_REPLACE_ID=1005
 
-mkdir -p "$CONFIG_DIR"
-
 init_config() {
-    if [ ! -f "$CONFIG_FILE" ]; then
-        cat <<EOF > "$CONFIG_FILE"
+    if [ ! -f "$DEFAULT_CONFIG_FILE" ]; then
+        mkdir -p "$DEFAULT_CONFIG_DIR"
+        cat <<EOF > "$DEFAULT_CONFIG_FILE"
 {
   "mode": "auto",
   "temp_night": 3800,
   "temp_day": 6500,
+  "step": 500,
+  "presets": {
+    "soft": 4500,
+    "standard": 3800,
+    "intense": 3200
+  },
   "schedule_start": "19:00",
   "schedule_end": "06:30"
 }
@@ -32,14 +41,37 @@ EOF
 
 load_config() {
     init_config
-    NL_MODE=$(jq -r '.mode // "auto"' "$CONFIG_FILE" 2>/dev/null || echo "auto")
-    NL_TEMP=$(jq -r '.temp_night // 3800' "$CONFIG_FILE" 2>/dev/null || echo 3800)
-    NL_DAY=$(jq -r '.temp_day // 6500' "$CONFIG_FILE" 2>/dev/null || echo 6500)
-    NL_START=$(jq -r '.schedule_start // "19:00"' "$CONFIG_FILE" 2>/dev/null || echo "19:00")
-    NL_END=$(jq -r '.schedule_end // "06:30"' "$CONFIG_FILE" 2>/dev/null || echo "06:30")
+
+    # Load parameterized defaults and presets from the tracked repository contract
+    NL_PRESET_SOFT=$(jq -r '.presets.soft // 4500' "$DEFAULT_CONFIG_FILE" 2>/dev/null || echo 4500)
+    NL_PRESET_STD=$(jq -r '.presets.standard // 3800' "$DEFAULT_CONFIG_FILE" 2>/dev/null || echo 3800)
+    NL_PRESET_INTENSE=$(jq -r '.presets.intense // 3200' "$DEFAULT_CONFIG_FILE" 2>/dev/null || echo 3200)
+    NL_STEP=$(jq -r '.step // 500' "$DEFAULT_CONFIG_FILE" 2>/dev/null || echo 500)
+
+    local def_mode def_temp def_day def_start def_end
+    def_mode=$(jq -r '.mode // "auto"' "$DEFAULT_CONFIG_FILE" 2>/dev/null || echo "auto")
+    def_temp=$(jq -r ".temp_night // $NL_PRESET_STD" "$DEFAULT_CONFIG_FILE" 2>/dev/null || echo "$NL_PRESET_STD")
+    def_day=$(jq -r '.temp_day // 6500' "$DEFAULT_CONFIG_FILE" 2>/dev/null || echo 6500)
+    def_start=$(jq -r '.schedule_start // "19:00"' "$DEFAULT_CONFIG_FILE" 2>/dev/null || echo "19:00")
+    def_end=$(jq -r '.schedule_end // "06:30"' "$DEFAULT_CONFIG_FILE" 2>/dev/null || echo "06:30")
+
+    if [ -f "$STATE_FILE" ]; then
+        NL_MODE=$(jq -r --arg d "$def_mode" '.mode // $d' "$STATE_FILE" 2>/dev/null || echo "$def_mode")
+        NL_TEMP=$(jq -r --argjson d "$def_temp" '.temp_night // $d' "$STATE_FILE" 2>/dev/null || echo "$def_temp")
+        NL_DAY=$(jq -r --argjson d "$def_day" '.temp_day // $d' "$STATE_FILE" 2>/dev/null || echo "$def_day")
+        NL_START=$(jq -r --arg d "$def_start" '.schedule_start // $d' "$STATE_FILE" 2>/dev/null || echo "$def_start")
+        NL_END=$(jq -r --arg d "$def_end" '.schedule_end // $d' "$STATE_FILE" 2>/dev/null || echo "$def_end")
+    else
+        NL_MODE="$def_mode"
+        NL_TEMP="$def_temp"
+        NL_DAY="$def_day"
+        NL_START="$def_start"
+        NL_END="$def_end"
+    fi
 }
 
 save_config() {
+    mkdir -p "$STATE_DIR"
     local tmp_file
     tmp_file="$(mktemp)"
     jq -n \
@@ -49,7 +81,7 @@ save_config() {
         --arg start "$NL_START" \
         --arg end "$NL_END" \
         '{mode: $mode, temp_night: $temp, temp_day: $day, schedule_start: $start, schedule_end: $end}' > "$tmp_file"
-    mv "$tmp_file" "$CONFIG_FILE"
+    mv "$tmp_file" "$STATE_FILE"
 }
 
 notify_nl() {
@@ -111,7 +143,7 @@ cmd_apply() {
 
     if [ "$backend" = "none" ]; then
         if [ "$notify_flag" = "true" ]; then
-            notify_nl "Luz Nocturna" "Falta instalar <b>wlsunset</b> (ejecuta: ~/mwm.sh -m core)" ""
+            notify_nl "Night Light" "Missing <b>wlsunset</b> (run: ~/mwm.sh -m core)" ""
         fi
         return 1
     fi
@@ -137,12 +169,12 @@ cmd_apply() {
                     redshift -P -O "$NL_TEMP" >/dev/null 2>&1 || true
                     ;;
             esac
-            [ "$notify_flag" = "true" ] && notify_nl "Luz Nocturna: Automática" "Horario: <b>${NL_START} - ${NL_END}</b> (${NL_TEMP}K)" "🌗"
+            [ "$notify_flag" = "true" ] && notify_nl "Night Light: Auto" "Schedule: <b>${NL_START} - ${NL_END}</b> (${NL_TEMP}K)" "🌗"
             ;;
-        on)
+        on|user)
             case "$backend" in
                 wlsunset)
-                    # Force night temperature 24/7 by setting T = t + 1
+                    # Force target temperature 24/7 by setting T = t + 1
                     nohup wlsunset -t "$NL_TEMP" -T "$((NL_TEMP + 1))" >/dev/null 2>&1 &
                     disown
                     ;;
@@ -158,13 +190,19 @@ cmd_apply() {
                     redshift -P -O "$NL_TEMP" >/dev/null 2>&1 || true
                     ;;
             esac
-            [ "$notify_flag" = "true" ] && notify_nl "Luz Nocturna: Activada" "Filtro azul activo a <b>${NL_TEMP}K</b>" "🌙"
+            if [ "$notify_flag" = "true" ]; then
+                if [ "$NL_MODE" = "user" ]; then
+                    notify_nl "Night Light: User Mode" "Custom temperature: <b>${NL_TEMP}K</b> (Range: ${NL_PRESET_INTENSE}K - ${NL_DAY}K)" "🎚️"
+                else
+                    notify_nl "Night Light: Enabled" "Blue light filter active at <b>${NL_TEMP}K</b>" "🌙"
+                fi
+            fi
             ;;
         off)
             if [ "$backend" = "redshift" ]; then
                 redshift -x >/dev/null 2>&1 || true
             fi
-            [ "$notify_flag" = "true" ] && notify_nl "Luz Nocturna: Desactivada" "Temperatura normal (${NL_DAY}K)" "☀️"
+            [ "$notify_flag" = "true" ] && notify_nl "Night Light: Disabled" "Daylight temperature (${NL_DAY}K)" "☀️"
             ;;
     esac
 }
@@ -173,7 +211,7 @@ cmd_toggle() {
     load_config
     if [ "$NL_MODE" = "off" ]; then
         NL_MODE="on"
-    elif [ "$NL_MODE" = "on" ]; then
+    elif [ "$NL_MODE" = "on" ] || [ "$NL_MODE" = "user" ]; then
         NL_MODE="off"
     else
         # If in auto mode, toggle to forced ON
@@ -183,19 +221,76 @@ cmd_toggle() {
     cmd_apply "true"
 }
 
+# Step temperature up/down in User mode (clamped between presets.intense and temp_day)
+cmd_step() {
+    local dir="$1"
+    local custom_step="${2:-}"
+    load_config
+
+    local step="${custom_step:-$NL_STEP}"
+    local min_temp="$NL_PRESET_INTENSE"
+    local max_temp="$NL_DAY"
+    local current_temp="$NL_TEMP"
+
+    if [ "$NL_MODE" = "off" ]; then
+        current_temp="$max_temp"
+    fi
+
+    if [ "$dir" = "up" ]; then
+        NL_TEMP=$((current_temp + step))
+    else
+        NL_TEMP=$((current_temp - step))
+    fi
+
+    if [ "$NL_TEMP" -gt "$max_temp" ]; then
+        NL_TEMP="$max_temp"
+    elif [ "$NL_TEMP" -lt "$min_temp" ]; then
+        NL_TEMP="$min_temp"
+    fi
+
+    NL_MODE="user"
+    save_config
+    cmd_apply "true"
+}
+
+# Reset local runtime overrides and reload default configuration from my-wm/configs/nightlight.json
+cmd_reset() {
+    rm -f "$STATE_FILE"
+    load_config
+    cmd_apply "false"
+    notify_nl "Night Light: Default Loaded" "Restored default configuration (${NL_MODE} • ${NL_TEMP}K)" "🔄"
+}
+
 cmd_status_line() {
     load_config
     local backend
     backend=$(detect_backend)
     if [ "$backend" = "none" ]; then
-        echo "󰌵 Luz Nocturna: wlsunset no instalado"
+        echo "󰌵 Night Light: wlsunset not installed"
         return 0
     fi
     case "$NL_MODE" in
-        auto) echo "󰖔 Luz Nocturna: Auto (${NL_START}-${NL_END} • ${NL_TEMP}K)" ;;
-        on)   echo "󰖔 Luz Nocturna: Activa (${NL_TEMP}K)" ;;
-        off)  echo "󰌶 Luz Nocturna: Desactivada" ;;
+        auto) echo "󰖔 Night Light: Auto (${NL_START}-${NL_END} • ${NL_TEMP}K)" ;;
+        user) echo "󰔄 Night Light: User (${NL_TEMP}K)" ;;
+        on)   echo "󰖔 Night Light: On (${NL_TEMP}K)" ;;
+        off)  echo "󰌶 Night Light: Off" ;;
     esac
+}
+
+# Output active and parameterized options as shell variables for Rofi menus (e.g. mwm-brightness)
+cmd_menu_env() {
+    load_config
+    cat <<EOF
+NL_MODE="$NL_MODE"
+NL_TEMP="$NL_TEMP"
+NL_DAY="$NL_DAY"
+NL_STEP="$NL_STEP"
+NL_PRESET_SOFT="$NL_PRESET_SOFT"
+NL_PRESET_STD="$NL_PRESET_STD"
+NL_PRESET_INTENSE="$NL_PRESET_INTENSE"
+NL_START="$NL_START"
+NL_END="$NL_END"
+EOF
 }
 
 action="${1:-apply}"
@@ -207,12 +302,35 @@ case "$action" in
     toggle)
         cmd_toggle
         ;;
-    on)
+    on|preset)
         load_config
-        [ -n "${2:-}" ] && NL_TEMP="$2"
+        case "${2:-}" in
+            soft|suave)        NL_TEMP="$NL_PRESET_SOFT" ;;
+            standard|estandar) NL_TEMP="$NL_PRESET_STD" ;;
+            intense|intenso)   NL_TEMP="$NL_PRESET_INTENSE" ;;
+            "")                ;;
+            *)                 NL_TEMP="$2" ;;
+        esac
         NL_MODE="on"
         save_config
         cmd_apply "true"
+        ;;
+    user)
+        load_config
+        if [ -n "${2:-}" ]; then
+            NL_TEMP="$2"
+            [ "$NL_TEMP" -gt "$NL_DAY" ] && NL_TEMP="$NL_DAY"
+            [ "$NL_TEMP" -lt "$NL_PRESET_INTENSE" ] && NL_TEMP="$NL_PRESET_INTENSE"
+        fi
+        NL_MODE="user"
+        save_config
+        cmd_apply "true"
+        ;;
+    up|raise|inc|+)
+        cmd_step "up" "${2:-}"
+        ;;
+    down|lower|dec|-)
+        cmd_step "down" "${2:-}"
         ;;
     off)
         load_config
@@ -227,11 +345,17 @@ case "$action" in
         save_config
         cmd_apply "true"
         ;;
+    reset|default)
+        cmd_reset
+        ;;
     status-line)
         cmd_status_line
         ;;
+    menu-env)
+        cmd_menu_env
+        ;;
     *)
-        echo "Usage: $0 {apply|toggle|on [temp]|off|auto [temp]|status-line}" >&2
+        echo "Usage: $0 {apply|toggle|on [soft|standard|intense|<temp>]|user [<temp>]|up [step]|down [step]|off|auto [temp]|reset|status-line|menu-env}" >&2
         exit 1
         ;;
 esac

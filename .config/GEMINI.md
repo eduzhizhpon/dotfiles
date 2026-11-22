@@ -21,6 +21,7 @@
    - Read relevant architecture documents (e.g., [`theme-architecture.md`](file:///home/user/.config/.ai-specs/docs/theme-architecture.md)).
 
 2. **Core Architectural Invariants:**
+   - **English-Only Standard:** All code, scripts, UI strings (Rofi menus, Waybar tooltips, Dunst notifications), comments, configuration contracts, and documentation MUST be written strictly in English.
    - **Single Source of Truth (SSOT):** Never hardcode colors or fonts into client configurations (`sway/config`, `waybar/style.css`, `rofi/themes/*.rasi`, `kitty/kitty.conf`, etc.). Use central theme contracts in `my-wm/theme/` and compile into `my-wm/theme/generated/`.
    - **Git Cleanliness:** Do not mutate tracked configuration files in-place with `sed` or temporary scripts. Use templates, import directives, or generated symlinks.
    - **Multi-WM Agnostic Logic:** Keep shared logic decoupled from specific window managers. WM-specific compilation belongs strictly in its dedicated handler (`my-wm/scripts/theme/<wm>/`).

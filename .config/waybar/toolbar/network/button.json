@@ -1,6 +1,6 @@
 {
   "id": "network",
-  "title": "Red y Conectividad",
+  "title": "Network & Connectivity",
   "module_name": "custom/network",
   "position": "group/hardware",
   "before": "battery",

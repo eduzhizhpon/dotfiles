@@ -81,13 +81,13 @@ plugin_tooltip() {
     local iface
     iface=$(_lan_get_primary)
     if [ -z "$iface" ]; then
-        echo "󱛅 Red: Desconectado"
+        echo "󱛅 Network: Disconnected"
         return 0
     fi
 
     local ip
     ip=$(_lan_get_ip "$iface")
-    ip="${ip:-Sin IP}"
+    ip="${ip:-No IP}"
 
     if _lan_is_wifi "$iface"; then
         local wifi_info
@@ -96,9 +96,9 @@ plugin_tooltip() {
         local sig="${wifi_info##*|}"
         local label="${ssid:-$iface}"
         [ -n "$sig" ] && label="${label} (${sig}%)"
-        echo "󰖩 Red: ${label} • ${ip}"
+        echo "󰖩 Network: ${label} • ${ip}"
     else
-        echo "󰈀 Red: ${iface} • ${ip}"
+        echo "󰈀 Network: ${iface} • ${ip}"
     fi
 }
 
@@ -127,13 +127,13 @@ plugin_menu_items() {
         elif [[ "$iface" =~ ^(docker|br-) ]]; then
             icon="󰡨"
         fi
-        [ "$iface" = "$primary_iface" ] && tag=" [Principal]"
+        [ "$iface" = "$primary_iface" ] && tag=" [Primary]"
 
-        echo "${icon}  ${iface}: ${ip}${tag} (Copiar IP)"
+        echo "${icon}  ${iface}: ${ip}${tag} (Copy IP)"
     done < <(ip -4 -o addr show scope global 2>/dev/null)
 
     if command -v nmtui &>/dev/null; then
-        echo "󰒓  Abrir gestor de conexiones (nmtui)"
+        echo "󰒓  Open Connection Manager (nmtui)"
     fi
 }
 
@@ -141,7 +141,7 @@ plugin_menu_handle() {
     local chosen="$1"
 
     case "$chosen" in
-        "󰒓  Abrir gestor de conexiones (nmtui)")
+        "󰒓  Open Connection Manager (nmtui)")
             if command -v kitty &>/dev/null; then
                 kitty --class floating_nmtui -e nmtui &
             elif command -v foot &>/dev/null; then
@@ -149,7 +149,7 @@ plugin_menu_handle() {
             fi
             return 0
             ;;
-        *"(Copiar IP)")
+        *"(Copy IP)")
             # Only handle non-Tailscale IP lines here
             if [[ "$chosen" == *"Tailscale"* ]]; then
                 return 1
@@ -160,7 +160,7 @@ plugin_menu_handle() {
             selected_iface=$(echo "$chosen" | awk '{print $2}' | tr -d ':' || true)
             if [ -n "$selected_ip" ]; then
                 copy_to_clipboard "$selected_ip"
-                notify_toolbar "Red" "IP de <b>${selected_iface}</b> copiada: ${selected_ip}"
+                notify_toolbar "Network" "Copied <b>${selected_iface}</b> IP: ${selected_ip}"
                 return 0
             fi
             ;;

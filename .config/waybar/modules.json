@@ -87,7 +87,7 @@
     "on-click": "$HOME/.config/my-wm/scripts/mwm-brightness menu",
     "on-click-right": "$HOME/.config/my-wm/scripts/mwm-brightness nightlight-toggle",
     "tooltip": true,
-    "tooltip-format": "Brillo: {percent}%\nClick izq: Luz Nocturna y Brillo\nClick der: Alternar Luz Nocturna"
+    "tooltip-format": "Brightness: {percent}%\nLeft Click: Night Light & Brightness\nRight Click: Toggle Night Light"
   },
   "battery": {
     "disable-scroll": true,
@@ -107,7 +107,7 @@
     "on-click": "$HOME/.config/my-wm/scripts/mwm-power menu",
     "on-click-right": "$HOME/.config/my-wm/scripts/mwm-power cycle",
     "on-click-middle": "$HOME/.config/my-wm/scripts/mwm-power auto",
-    "tooltip-format": "Batería: {capacity}% ({timeTo})\nConsumo: {power:.1f}W\nClick izq: Menú de rendimiento (Batería/Cable)\nClick der: Alternar perfil rápido\nClick central: Modo automático"
+    "tooltip-format": "Battery: {capacity}% ({timeTo})\nPower: {power:.1f}W\nLeft Click: Power Profile Menu (Battery/AC)\nRight Click: Cycle Profile\nMiddle Click: Auto Mode"
   },
   "clock": {
     "format": "{:%m/%d %H:%M:%S}",

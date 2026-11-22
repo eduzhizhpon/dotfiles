@@ -60,7 +60,7 @@ Each domain folder under `~/.config/waybar/toolbar/<domain>/` defines a `button.
 ```json
 {
   "id": "network",
-  "title": "Red y Conectividad",
+  "title": "Network & Connectivity",
   "module_name": "custom/network",
   "position": "group/hardware",
   "before": "battery",
@@ -93,7 +93,7 @@ Every `.sh` file inside `toolbar/<domain>/plugins/` is sourced in lexical order 
 2. **`plugin_bar()`** *(optional)*:
    - Prints `text|class|badge`. The first plugin returning `text` defines the main button label and CSS class; subsequent plugins can append an optional `badge`.
 3. **`plugin_tooltip()`**:
-   - Prints a **single concise summary line** for the tooltip (e.g., `󰖩 Red: MiWiFi (85%) • 192.168.1.50` or `󰖂 Tailscale: Conectado • 100.64.0.1`).
+   - Prints a **single concise summary line** for the tooltip (e.g., `󰖩 Network: MyWiFi (85%) • 192.168.1.50` or `󰖂 Tailscale: Connected • 100.64.0.1`).
 4. **`plugin_menu_items()`**:
    - Prints lines to display in the unified Rofi dialog when the button is clicked.
 5. **`plugin_menu_handle "<chosen_line>"`**:
