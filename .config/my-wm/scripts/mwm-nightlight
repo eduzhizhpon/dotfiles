@@ -100,14 +100,14 @@ notify_nl() {
 }
 
 detect_backend() {
-    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    if [ -n "${WAYLAND_DISPLAY:-}" ] || [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || pgrep -x "sway|Hyprland|hyprland" >/dev/null 2>&1; then
         if command -v wlsunset &>/dev/null; then
             echo "wlsunset"
             return 0
         elif command -v gammastep &>/dev/null; then
             echo "gammastep"
             return 0
-        elif command -v hyprsunset &>/dev/null && pgrep -x "Hyprland" >/dev/null 2>&1; then
+        elif command -v hyprsunset &>/dev/null && pgrep -x "Hyprland|hyprland" >/dev/null 2>&1; then
             echo "hyprsunset"
             return 0
         fi
