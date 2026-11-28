@@ -1,8 +1,63 @@
-# Modular Waybar Toolbar & Plugin Architecture
+# Dynamic Waybar Configuration, Modular Toolbar & Fullscreen Peek Architecture
 
 > **Target Audience:** Autonomous AI Agents & Developers  
-> **Package Location:** [`~/.config/waybar/toolbar/`](file:///home/user/.config/waybar/toolbar/) & [`~/.config/waybar/scripts/mwm-toolbar`](file:///home/user/.config/waybar/scripts/mwm-toolbar)  
+> **Package Location:** [`~/.config/waybar/`](file:///home/user/.config/waybar/), [`~/.config/waybar/toolbar/`](file:///home/user/.config/waybar/toolbar/) & [`~/.config/my-wm/src/mwm-waybar-peek.c`](file:///home/user/.config/my-wm/src/mwm-waybar-peek.c)  
 > **Status:** Active & Production-Ready
+
+---
+
+## 0. Dynamic Configuration Pipeline & Execution Model (`waybar/launch.sh`)
+
+Waybar in this repository **does NOT use a static `~/.config/waybar/config` file**. Instead, [`~/.config/waybar/launch.sh`](file:///home/user/.config/waybar/launch.sh) acts as a dynamic JSON compiler and process supervisor that builds multi-monitor configurations at runtime using `jq`.
+
+### A. How `waybar/launch.sh` Compiles Configuration Dynamically
+1. **Device & WM Detection:**
+   - Reads `$DEVICE` from `~/.device/.env` (defaulting to `"scarlet"`).
+   - Detects the active compositor (`sway` or `hyprland`) via `$XDG_CURRENT_DESKTOP` or `pgrep`.
+2. **Hierarchical JSON Merging (`jq`):**
+   - Loads shared base module definitions from [`waybar/modules.json`](file:///home/user/.config/waybar/modules.json).
+   - Merges WM-specific module definitions from [`waybar/configs/<wm>/modules.json`](file:///home/user/.config/waybar/configs/sway/modules.json).
+   - Merges primary layout structure (`modules-left`, `modules-center`, `modules-right`) from [`waybar/configs/<wm>/primary.json`](file:///home/user/.config/waybar/configs/sway/primary.json).
+3. **Dynamic Toolbar Plugin Injection:**
+   - Iterates over [`waybar/toolbar/*/button.json`](file:///home/user/.config/waybar/toolbar/network/button.json) and queries `mwm-toolbar check <domain>`.
+   - Injects available toolbar buttons into the target group/array or removes unavailable ones.
+4. **Multi-Monitor Topology & Primary Output Resolution:**
+   - Queries active outputs via `swaymsg -t get_outputs` (Sway) or `hyprctl monitors -j` (Hyprland).
+   - Resolves the primary monitor from [`my-wm/configs/$DEVICE.json`](file:///home/user/.config/my-wm/configs/scarlet.json) (`primary: true` or `primaryOnLid: true`, falling back to the focused active monitor).
+   - Generates a JSON array of per-output bar configurations:
+     - **Primary monitor:** Full bar (`primary.json`).
+     - **Secondary monitors:** Merged with [`waybar/configs/<wm>/secondary.json`](file:///home/user/.config/waybar/configs/sway/secondary.json) (compact bar without system tray).
+   - Writes the compiled configuration array to **`/tmp/waybar-config.jsonc`**, launches **a single Waybar instance**, and saves its PID in **`/tmp/waybar-main.pid`**.
+5. **Single-Instance Dynamic Layer Switching (`modes` in `waybar/modules.json`):**
+   - To avoid spawning a second Waybar process for fullscreen auto-peek, [`waybar/modules.json`](file:///home/user/.config/waybar/modules.json#L4-L20) defines two custom Waybar modes on the single instance:
+     - `"dock"` (default mode, activated on startup and on `SIGUSR2` / `"show"`): `"layer": "top", "exclusive": true, "passthrough": false, "visible": true`.
+     - `"invisible"` (activated on `SIGUSR1` / `"hide"`): `"layer": "overlay", "exclusive": false, "passthrough": false, "visible": true`.
+   - Sending `SIGUSR1` to Waybar dynamically moves its existing GTK Layer-Shell surface from the `TOP` layer to the `OVERLAY` layer (above fullscreen windows) in place; sending `SIGUSR2` returns it to the `TOP` layer with its normal exclusive zone.
+
+### B. How AI Agents Must Launch or Reload Waybar
+
+> [!IMPORTANT]
+> **Never execute `waybar` directly without `-c /tmp/waybar-config.jsonc`, and never launch `waybar/launch.sh` directly as a child of a short-lived subshell if the subshell's cgroup/session terminates background children.**
+> Always trigger Waybar reloads by dispatching execution to the active compositor IPC so the compositor parents the processes in the Wayland session:
+>
+> - **Sway:** `swaymsg exec "$HOME/.config/waybar/launch.sh"`
+> - **Hyprland:** `hyprctl dispatch exec "$HOME/.config/waybar/launch.sh"`
+> - **Or via the central theme reloader:** `~/.config/my-wm/scripts/theme/reload.sh`
+
+---
+
+## 0.1. Fullscreen Top-Edge Auto-Peek Daemon (`mwm-waybar-peek`)
+
+To allow revealing Waybar when an application is in fullscreen mode (e.g., a YouTube video or fullscreen terminal/browser) by hovering the cursor at the top edge of the screen with an insistence delay:
+
+- **Source Code:** [`~/.config/my-wm/src/mwm-waybar-peek.c`](file:///home/user/.config/my-wm/src/mwm-waybar-peek.c) (Native C, compiled with `gcc -O3` using `gtk+-3.0`, `gtk-layer-shell-0`, and `json-c`).
+- **Launcher & Auto-Compiler:** [`~/.config/my-wm/scripts/mwm-waybar-peek`](file:///home/user/.config/my-wm/scripts/mwm-waybar-peek) compiles the binary on-demand into `~/.config/my-wm/bin/mwm-waybar-peek` (git-ignored) if missing or if the `.c` file is newer.
+- **How It Works (Single-Instance Architecture):**
+  1. Connects directly via UNIX domain sockets to Sway IPC (`SWAYSOCK`) or Hyprland IPC (`.socket2.sock`) with zero polling (`0.00%` idle CPU).
+  2. When no window is fullscreen on the active workspace, all sensor surfaces are hidden (`gtk_widget_hide`).
+  3. When a window enters fullscreen, a `2px` transparent `OVERLAY` layer-shell strip (`mwm-waybar-peek-sensor`) is shown at the top edge (`exclusive_zone = -1`).
+  4. **Dwell / Insistence Timer (`--dwell 400`, 400ms):** Holding the cursor on the top 2px strip for 400ms sends `SIGUSR1` to `/tmp/waybar-main.pid` (which switches the single Waybar instance to `layer: overlay` in place), hides the 2px sensor so all Waybar modules (including `tray`) receive clicks/scrolls normally, and enables a transparent tripwire zone right below Waybar (`top_margin = 46px`).
+  5. **Leave Margin / Hysteresis (`--leave 300`, 300ms):** Moving the cursor down out of Waybar into the tripwire zone starts a 300ms timer (cancelled if the cursor returns upward into the bar) and sends `SIGUSR2` to `/tmp/waybar-main.pid` (returning the single Waybar instance to `layer: top` underneath the fullscreen window).
 
 ---
 

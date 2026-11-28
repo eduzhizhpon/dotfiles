@@ -57,4 +57,9 @@ if [ -x ~/.config/my-wm/scripts/mwm-nightlight ]; then
     ~/.config/my-wm/scripts/mwm-nightlight init >/dev/null 2>&1 &
 fi
 
+# Fullscreen Top-Edge Waybar Auto-Peek Daemon (native C binary, 400ms dwell / 300ms leave)
+if [ -x ~/.config/my-wm/scripts/mwm-waybar-peek ]; then
+    ~/.config/my-wm/scripts/mwm-waybar-peek >/dev/null 2>&1 &
+fi
+
 

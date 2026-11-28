@@ -20,11 +20,11 @@
 |---|---|---|
 | [`my-wm/scripts/install/`](file:///home/user/.config/my-wm/scripts/install/) | Modular Desktop & Dotfiles Installer Engine (`mwm.sh`) | [Installer & Package Architecture](file:///home/user/.config/.ai-specs/docs/installer-architecture.md) |
 | [`my-wm/theme/`](file:///home/user/.config/my-wm/theme) | Central Theme Contracts (Single Source of Truth) & Compiled Artifacts | [Theme & Font Architecture](file:///home/user/.config/.ai-specs/docs/theme-architecture.md) |
-| [`my-wm/scripts/`](file:///home/user/.config/my-wm/scripts) | Multi-WM Utility Scripts (`mwm-volume`, `mwm-brightness`, `mwm-nightlight`, `mwm-power`, `mwm-monitor-daemon`, `mwm-next-kb-lang`, etc.) | — |
+| [`my-wm/scripts/`](file:///home/user/.config/my-wm/scripts) | Multi-WM Utility Scripts (`mwm-volume`, `mwm-brightness`, `mwm-nightlight`, `mwm-power`, `mwm-monitor-daemon`, `mwm-waybar-peek`, `mwm-next-kb-lang`, etc.) & Native C Sources ([`my-wm/src/`](file:///home/user/.config/my-wm/src)) | — |
 | [`my-wm/scripts/theme/`](file:///home/user/.config/my-wm/scripts/theme) | Modular Theme Engine & Component Handlers | [Theme Handlers & CLI](file:///home/user/.config/.ai-specs/docs/theme-architecture.md#modular-handlers-scripts) |
 | [`my-wm/configs/`](file:///home/user/.config/my-wm/configs) | Per-device monitor and display workspace configurations (`$DEVICE.json`), power profiles (`power.json`), and default night light config (`nightlight.json`; local runtime overrides persist in `${XDG_STATE_HOME:-~/.local/state}/my-wm/nightlight.json`) | — |
 | [`sway/`](file:///home/user/.config/sway) | Sway WM configuration and scripts | — |
-| [`waybar/`](file:///home/user/.config/waybar) | Dynamic Waybar status bar with multi-WM support & modular toolbar plugins (`waybar/toolbar/`) | [Modular Toolbar Architecture](file:///home/user/.config/.ai-specs/docs/toolbar-architecture.md) |
+| [`waybar/`](file:///home/user/.config/waybar) | Dynamic Waybar status bar (`launch.sh` compiles `/tmp/waybar-config.jsonc`; reloaded via `swaymsg exec ~/.config/waybar/launch.sh`) & modular toolbar plugins (`waybar/toolbar/`) | [Dynamic Waybar & Modular Toolbar Architecture](file:///home/user/.config/.ai-specs/docs/toolbar-architecture.md) |
 | [`dunst/`](file:///home/user/.config/dunst) | Dunst notification daemon configuration | — |
 | [`rofi/`](file:///home/user/.config/rofi) | Rofi application launcher and menu themes | — |
 
@@ -44,10 +44,12 @@
    - Fast package validation engine & dry-run reporting.
    - Post-install compilation integration.
 
-3. **[Modular Waybar Toolbar & Plugin Architecture](file:///home/user/.config/.ai-specs/docs/toolbar-architecture.md)**
-   - Two-level plugin system (`waybar/toolbar/<domain>/button.json` & `plugins/*.sh`).
-   - Zero-dependency auto-discovery in `waybar/launch.sh` (buttons and sub-plugins only appear if their underlying tools are installed).
-   - Unified concise tooltips and interactive Rofi dialogs via `mwm-toolbar`.
+3. **[Dynamic Waybar, Modular Toolbar & Fullscreen Peek Architecture](file:///home/user/.config/.ai-specs/docs/toolbar-architecture.md)**
+   - Dynamic multi-monitor JSON compilation pipeline in `waybar/launch.sh` (`modules.json` + `configs/<wm>/*.json` + `my-wm/configs/$DEVICE.json` -> `/tmp/waybar-config.jsonc`).
+   - Single-instance dynamic `TOP` <-> `OVERLAY` layer switching via custom `modes` in `waybar/modules.json`.
+   - Compositor IPC execution rule (`swaymsg exec` / `hyprctl dispatch exec`) so background daemons persist in the Wayland session.
+   - Native C fullscreen top-edge auto-peek daemon (`my-wm/src/mwm-waybar-peek.c`, 400ms dwell / 300ms leave margin).
+   - Two-level plugin system (`waybar/toolbar/<domain>/button.json` & `plugins/*.sh`) with zero-dependency auto-discovery.
 
 ---
 

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# mwm-waybar-peek: Native C Fullscreen Top-Edge Waybar Auto-Peek Launcher
+# Description: Automatically compiles ~/.config/my-wm/src/mwm-waybar-peek.c
+#              into ~/.local/bin/mwm-waybar-peek if missing or updated, and
+#              runs the native C daemon with 400ms dwell and 300ms leave margin.
+# ==============================================================================
+
+set -euo pipefail
+
+SRC="$HOME/.config/my-wm/src/mwm-waybar-peek.c"
+BIN_DIR="$HOME/.config/my-wm/bin"
+BIN="$BIN_DIR/mwm-waybar-peek"
+
+compile_binary() {
+    mkdir -p "$BIN_DIR"
+    if ! command -v gcc &>/dev/null || ! command -v pkg-config &>/dev/null; then
+        echo "[mwm-waybar-peek] Error: gcc or pkg-config not found." >&2
+        exit 1
+    fi
+    echo "[mwm-waybar-peek] Compiling native C binary -> $BIN"
+    gcc -O3 -Wall -Wextra -o "$BIN.tmp" "$SRC" \
+        $(pkg-config --cflags --libs gtk+-3.0 gtk-layer-shell-0 json-c)
+    mv -f "$BIN.tmp" "$BIN"
+    chmod +x "$BIN"
+}
+
+if [ "${1:-}" = "--compile-only" ]; then
+    compile_binary
+    exit 0
+fi
+
+if [ ! -x "$BIN" ] || [ "$SRC" -nt "$BIN" ]; then
+    compile_binary
+fi
+
+exec "$BIN" --dwell 400 --leave 300 --zone 52 "$@"

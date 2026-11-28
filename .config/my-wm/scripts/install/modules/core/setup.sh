@@ -21,3 +21,8 @@ if [ -x "$HOME/.config/my-wm/scripts/mwm-power-apply" ] && command -v sudo &>/de
         sudo systemctl enable --now power-profiles-daemon.service 2>/dev/null || true
     fi
 fi
+
+# Compile native C mwm-waybar-peek daemon
+if [ -x "$HOME/.config/my-wm/scripts/mwm-waybar-peek" ]; then
+    "$HOME/.config/my-wm/scripts/mwm-waybar-peek" --compile-only || true
+fi

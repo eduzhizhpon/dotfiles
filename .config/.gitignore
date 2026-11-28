@@ -40,6 +40,7 @@
 !env-files
 !xorg.conf.d
 
-# Ignore dynamically generated theme artifacts (compiled at runtime)
+# Ignore dynamically generated theme artifacts and compiled binaries
 my-wm/theme/generated/*
 !my-wm/theme/generated/.gitkeep
+my-wm/bin/*

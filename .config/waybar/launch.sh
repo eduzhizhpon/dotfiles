@@ -12,8 +12,8 @@ flock -n 200 || exit 0
 
 systemctl --user import-environment DISPLAY WAYLAND_DISPLAY SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP 2>/dev/null || true
 
-killall -q waybar
-while pgrep -x waybar >/dev/null; do sleep 0.1; done
+killall -q waybar mwm-waybar-peek 2>/dev/null || true
+while pgrep -x waybar >/dev/null || pgrep -x mwm-waybar-peek >/dev/null; do sleep 0.1; done
 sleep 0.5
 
 # Detect WM
@@ -175,10 +175,17 @@ done
 configs=$(echo "$configs" | sed "s/\${primary}/$primary_monitor/g")
 
 echo "$configs" > "$generated_config_path"
+rm -f /tmp/waybar-overlay-config.jsonc /tmp/waybar-overlay.pid
 
 # Release the lock before spawning waybar to avoid fd inheritance
 flock -u 200
 exec 200>&-
 
 nohup waybar -c "$generated_config_path" -s "$style_path" >/dev/null 2>&1 &
+echo $! > /tmp/waybar-main.pid
 disown
+
+if [ -x "$HOME/.config/my-wm/scripts/mwm-waybar-peek" ]; then
+  nohup "$HOME/.config/my-wm/scripts/mwm-waybar-peek" >/dev/null 2>&1 &
+  disown
+fi

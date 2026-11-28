@@ -57,12 +57,25 @@ box:hover > #custom-nowplaying-icon {
 /* -----------------------------------------------------
  * Groups
  * ----------------------------------------------------- */
+#tray,
+#window,
 #custom-weather,
 #nowplaying,
 #hardware,
 #workspaces {
-  background: rgba(42, 42, 42, 0.5);
+  background: rgba(26, 17, 15, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
+}
+
+window#waybar.empty #window {
+  background: transparent;
+  border: none;
+}
+
+#tray,
+#window {
+  padding: 0 12px;
 }
 
 #custom-weather,

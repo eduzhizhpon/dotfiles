@@ -2,8 +2,13 @@
 # Core Packages - Universal tools & desktop dependencies
 # ==============================================================================
 
-# Scripting & Parsing
+# Scripting, Parsing & Native Layer-Shell Daemons
 jq
+gcc
+pkgconf
+gtk3
+gtk-layer-shell
+json-c
 
 # Menus & Launchers
 rofi

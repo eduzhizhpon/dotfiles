@@ -1,6 +1,23 @@
 {
   "layer": "top",
   "position": "top",
+  "mode": "dock",
+  "modes": {
+    "dock": {
+      "layer": "top",
+      "exclusive": true,
+      "passthrough": false,
+      "visible": true
+    },
+    "invisible": {
+      "layer": "overlay",
+      "exclusive": false,
+      "passthrough": false,
+      "visible": true
+    }
+  },
+  "on-sigusr1": "hide",
+  "on-sigusr2": "show",
   "wlr/taskbar": {
     "format": "{icon}",
     "icon-size": 18,
