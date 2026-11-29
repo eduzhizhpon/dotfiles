@@ -34,4 +34,11 @@ if [ ! -x "$BIN" ] || [ "$SRC" -nt "$BIN" ]; then
     compile_binary
 fi
 
-exec "$BIN" --dwell 400 --leave 300 --zone 52 "$@"
+exec 203>/tmp/mwm-waybar-peek-supervisor.lock
+flock -n 203 || exit 0
+
+# Supervise daemon so it automatically restarts if the Wayland output / DPMS resets
+while pgrep -x "sway" >/dev/null 2>&1 || pgrep -x "hyprland" >/dev/null 2>&1 || pgrep -x "Hyprland" >/dev/null 2>&1; do
+    "$BIN" --dwell 400 --leave 300 --zone 52 "$@" 203>&- || true
+    sleep 1
+done

@@ -85,6 +85,7 @@ static AppState g_app = {
 // -----------------------------------------------------------------------------
 // Forward declarations
 // -----------------------------------------------------------------------------
+static void create_sensor_windows(void);
 static void update_sensor_state(void);
 static void hide_overlay_bar(void);
 static void show_overlay_bar(void);
@@ -267,9 +268,12 @@ static gboolean on_tripwire_leave(GtkWidget *widget, GdkEventCrossing *event, gp
 }
 
 static void update_sensor_state(void) {
-    if (!g_app.sensor_win) return;
-
+    // Lazily create or recreate sensor windows only when a monitor is active
+    // and fullscreen is engaged, or destroy them if all outputs are off.
     if (g_app.is_fullscreen) {
+        if (!g_app.sensor_win) {
+            create_sensor_windows();
+        }
         if (g_app.bar_revealed) {
             gtk_widget_hide(g_app.sensor_win);
             if (g_app.tripwire_win) gtk_widget_show_all(g_app.tripwire_win);
@@ -284,7 +288,7 @@ static void update_sensor_state(void) {
             hide_overlay_bar();
         }
         if (g_app.tripwire_win) gtk_widget_hide(g_app.tripwire_win);
-        gtk_widget_hide(g_app.sensor_win);
+        if (g_app.sensor_win) gtk_widget_hide(g_app.sensor_win);
     }
 }
 
@@ -497,6 +501,17 @@ static void refresh_fullscreen_state(void) {
 // -----------------------------------------------------------------------------
 // Asynchronous IPC Event Listeners
 // -----------------------------------------------------------------------------
+static void destroy_sensor_windows(void) {
+    if (g_app.sensor_win) {
+        gtk_widget_destroy(g_app.sensor_win);
+        g_app.sensor_win = NULL;
+    }
+    if (g_app.tripwire_win) {
+        gtk_widget_destroy(g_app.tripwire_win);
+        g_app.tripwire_win = NULL;
+    }
+}
+
 static gboolean on_sway_ipc_event(GIOChannel *source, GIOCondition condition, gpointer data) {
     (void)source;
     (void)data;
@@ -512,6 +527,14 @@ static gboolean on_sway_ipc_event(GIOChannel *source, GIOCondition condition, gp
         return G_SOURCE_REMOVE;
     }
     free(payload);
+
+    // Event type 0x80000001 is SWAY_EVENT_OUTPUT (e.g., laptop lid open/close
+    // or monitor DPMS power off/on). Recreate layer-shell surfaces cleanly so
+    // they re-bind to the newly re-enabled output.
+    if (type == 0x80000001) {
+        destroy_sensor_windows();
+        g_app.is_fullscreen = false;
+    }
 
     refresh_fullscreen_state();
     return G_SOURCE_CONTINUE;
@@ -577,7 +600,7 @@ static bool init_wm_ipc(void) {
     if (g_app.ipc_event_fd < 0) return false;
 
     if (g_app.wm_type == WM_SWAY) {
-        const char *sub = "[\"window\",\"workspace\"]";
+        const char *sub = "[\"window\",\"workspace\",\"output\"]";
         if (!sway_ipc_send(g_app.ipc_event_fd, SWAY_IPC_SUBSCRIBE, sub)) {
             close(g_app.ipc_event_fd);
             return false;
@@ -625,13 +648,8 @@ static GtkWidget *make_transparent_overlay_strip(const char *title, int top_marg
     gtk_layer_set_keyboard_mode(GTK_WINDOW(win), GTK_LAYER_SHELL_KEYBOARD_MODE_NONE);
 
     // Ensure GTK3 does not enforce a 20px minimum window height
-    GdkGeometry geom;
-    memset(&geom, 0, sizeof(geom));
-    geom.min_width = 1;
-    geom.min_height = height_px;
-    geom.max_height = height_px;
-    gtk_window_set_geometry_hints(GTK_WINDOW(win), NULL, &geom,
-                                  (GdkWindowHints)(GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE));
+    gtk_widget_set_size_request(win, 1, height_px);
+    gtk_window_set_default_size(GTK_WINDOW(win), 1, height_px);
 
     GdkScreen *screen = gtk_widget_get_screen(win);
     GdkVisual *visual = gdk_screen_get_rgba_visual(screen);
@@ -649,8 +667,6 @@ static GtkWidget *make_transparent_overlay_strip(const char *title, int top_marg
     g_object_unref(css);
 
     gtk_widget_add_events(win, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
-    gtk_widget_set_size_request(win, 1, height_px);
-    gtk_window_set_default_size(GTK_WINDOW(win), 1, height_px);
     return win;
 }
 
