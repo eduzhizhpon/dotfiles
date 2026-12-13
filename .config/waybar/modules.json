@@ -44,19 +44,17 @@
     "spacing": 10
   },
   "custom/nowplaying": {
-    "exec": "$HOME/.config/waybar/scripts/mwm-media-info",
-    "hide-empty-text": true
-  },
-  "custom/nowplaying-icon": {
     "disable-scroll": true,
     "on-scroll-up": "",
     "on-scroll-down": "",
-    "exec": "$HOME/.config/waybar/scripts/mwm-media-info-icon",
-    "interval": 2,
-    "on-click": "playerctl play-pause",
-    "on-click-right": "playerctl next",
-    "on-click-middle": "playerctl previous",
-    "tooltip-format": "Left: Play/Pause\nRight: Next\nMiddle: Previous"
+    "format": "{}",
+    "return-type": "json",
+    "exec": "$HOME/.config/waybar/scripts/mwm-media-info",
+    "hide-empty-text": true,
+    "tooltip": true,
+    "on-click": "$HOME/.config/my-wm/scripts/mwm-widget toggle media",
+    "on-click-middle": "playerctl play-pause",
+    "on-click-right": "playerctl next"
   },
   "custom/weather": {
     "exec": "curl 'https://wttr.in/?format=1'",
@@ -131,6 +129,15 @@
     "interval": 1,
     "tooltip": false
   },
+  "custom/control-center": {
+    "disable-scroll": true,
+    "on-scroll-up": "",
+    "on-scroll-down": "",
+    "format": "󰕮",
+    "tooltip": true,
+    "tooltip-format": "Control Center\nLeft Click: Toggle Panel",
+    "on-click": "$HOME/.config/my-wm/scripts/mwm-widget toggle control-center --panel"
+  },
   "bluetooth": {
     "disable-scroll": true,
     "on-scroll-up": "",
@@ -143,20 +150,6 @@
     "interval": 30,
     "format-no-controller": "󰂲 ",
     "on-click": "blueman-manager"
-  },
-  "group/nowplaying": {
-    "orientation": "inherit",
-    "disable-scroll": true,
-    "on-scroll-up": "",
-    "on-scroll-down": "",
-    "drawer": {
-      "transition-duration": 500,
-      "transition-left-to-right": false
-    },
-    "modules": [
-      "custom/nowplaying-icon",
-      "custom/nowplaying"
-    ]
   },
   "network": {
     "format": "",

@@ -40,7 +40,8 @@
       "backlight",
       "custom/network",
       "battery",
-      "clock"
+      "clock",
+      "custom/control-center"
     ]
   }
 }

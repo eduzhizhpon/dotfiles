@@ -1,0 +1,252 @@
+@import url("../../theme/generated/waybar-fonts.css");
+
+@define-color mwm_bg rgba(26, 17, 15, 0.92);
+@define-color mwm_surface rgba(255, 255, 255, 0.06);
+@define-color mwm_surface_hover rgba(255, 255, 255, 0.12);
+@define-color mwm_border rgba(255, 255, 255, 0.10);
+@define-color mwm_fg #f1dfda;
+@define-color mwm_fg_muted rgba(241, 223, 218, 0.65);
+@define-color mwm_primary #59496c;
+@define-color mwm_on_primary #f9f7fa;
+@define-color mwm_primary_hover #6a5880;
+
+window.mwm-widget-window {
+    background-color: transparent;
+}
+
+.mwm-card {
+    background-color: @mwm_bg;
+    border: 1px solid @mwm_border;
+    border-radius: 16px;
+    padding: 14px 16px;
+    color: @mwm_fg;
+    min-width: 300px;
+}
+
+.mwm-header {
+    margin-bottom: 10px;
+}
+
+.mwm-header-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: @mwm_fg;
+}
+
+.mwm-header-subtitle {
+    font-size: 11px;
+    color: @mwm_fg_muted;
+}
+
+.mwm-title-lg {
+    font-size: 14px;
+    font-weight: bold;
+    color: @mwm_fg;
+}
+
+.mwm-subtitle {
+    font-size: 12px;
+    color: @mwm_fg_muted;
+}
+
+.mwm-badge {
+    background-color: @mwm_surface;
+    border: 1px solid @mwm_border;
+    border-radius: 10px;
+    padding: 2px 8px;
+    font-size: 11px;
+    color: @mwm_fg_muted;
+}
+
+.mwm-divider {
+    background-color: @mwm_border;
+    min-height: 1px;
+    margin: 8px 0;
+}
+
+.mwm-btn,
+.mwm-btn-icon,
+.mwm-btn-primary {
+    background-image: none;
+    background-color: @mwm_surface;
+    border: 1px solid @mwm_border;
+    border-radius: 12px;
+    box-shadow: none;
+    text-shadow: none;
+    outline: none;
+    color: @mwm_fg;
+    padding: 6px 12px;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.mwm-btn:hover,
+.mwm-btn-icon:hover {
+    background-image: none;
+    background-color: @mwm_surface_hover;
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: none;
+}
+
+.mwm-btn:active,
+.mwm-btn-icon:active {
+    background-image: none;
+    background-color: rgba(255, 255, 255, 0.18);
+    box-shadow: none;
+}
+
+.mwm-btn-primary {
+    background-image: none;
+    background-color: @mwm_primary;
+    color: @mwm_on_primary;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: none;
+}
+
+.mwm-btn-primary:hover {
+    background-image: none;
+    background-color: shade(@mwm_primary, 1.15);
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: none;
+}
+
+.mwm-btn-primary:active {
+    background-image: none;
+    background-color: shade(@mwm_primary, 0.90);
+    box-shadow: none;
+}
+
+.mwm-btn-icon {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    border-radius: 9999px;
+    font-size: 15px;
+}
+
+.mwm-btn-icon.mwm-btn-lg {
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 9999px;
+    font-size: 17px;
+}
+
+.mwm-btn-close {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    border-radius: 12px;
+    box-shadow: none;
+    color: @mwm_fg_muted;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+}
+
+.mwm-btn-close:hover {
+    background-image: none;
+    background-color: @mwm_surface_hover;
+    box-shadow: none;
+    color: @mwm_fg;
+}
+
+.mwm-row {
+    padding: 4px 0;
+}
+
+.mwm-slider trough {
+    background-color: @mwm_surface;
+    border-radius: 6px;
+    min-height: 6px;
+}
+
+.mwm-slider highlight {
+    background-color: @mwm_primary;
+    border-radius: 6px;
+}
+
+.mwm-slider slider {
+    background-color: @mwm_on_primary;
+    border-radius: 8px;
+    min-width: 14px;
+    min-height: 14px;
+    margin: -4px 0;
+}
+
+.mwm-empty {
+    padding: 16px 8px;
+    color: @mwm_fg_muted;
+    font-size: 12px;
+}
+
+.mwm-art-frame {
+    background-color: @mwm_surface;
+    border: 1px solid @mwm_border;
+    border-radius: 10px;
+    min-width: 56px;
+    min-height: 56px;
+}
+
+.mwm-art-placeholder {
+    font-size: 22px;
+    color: @mwm_fg_muted;
+}
+
+.mwm-panel {
+    background-color: @mwm_bg;
+    border: 1px solid @mwm_border;
+    border-radius: 16px;
+    padding: 16px;
+    color: @mwm_fg;
+}
+
+.mwm-section {
+    background-color: @mwm_surface;
+    border: 1px solid @mwm_border;
+    border-radius: 14px;
+    padding: 12px 14px;
+}
+
+.mwm-clock-time {
+    font-size: 28px;
+    font-weight: bold;
+    color: @mwm_fg;
+}
+
+.mwm-clock-date {
+    font-size: 12px;
+    color: @mwm_fg_muted;
+}
+
+.mwm-notif-item {
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px solid @mwm_border;
+    border-radius: 12px;
+    padding: 8px 10px;
+}
+
+.mwm-notif-item.mwm-notif-critical {
+    border-color: rgba(243, 139, 168, 0.55);
+}
+
+.mwm-notif-app {
+    font-size: 10px;
+    font-weight: bold;
+    color: @mwm_fg_muted;
+}
+
+.mwm-notif-summary {
+    font-size: 12px;
+    font-weight: bold;
+    color: @mwm_fg;
+}
+
+.mwm-notif-body {
+    font-size: 11px;
+    color: @mwm_fg_muted;
+}
+
+.mwm-btn-sm {
+    padding: 3px 9px;
+    font-size: 11px;
+    border-radius: 9px;
+}

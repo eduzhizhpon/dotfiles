@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""mwm-widget: CLI & runtime launcher for reusable Layer-Shell widgets and panels."""
+
+import argparse
+import importlib.util
+import os
+from pathlib import Path
+import signal
+import sys
+import time
+
+WIDGETS_ROOT = Path(__file__).resolve().parent.parent / "widgets"
+PLUGINS_DIR = WIDGETS_ROOT / "plugins"
+RUN_DIR = Path("/tmp")
+ACTIVE_PID_FILE = RUN_DIR / "mwm-widget-active.pid"
+
+sys.path.insert(0, str(WIDGETS_ROOT.parent))
+
+
+def pid_file_for(name: str) -> Path:
+    return RUN_DIR / f"mwm-widget-{name}.pid"
+
+
+def read_pid(path: Path) -> int | None:
+    if not path.exists():
+        return None
+    try:
+        pid = int(path.read_text().strip())
+        os.kill(pid, 0)
+        return pid
+    except (ValueError, ProcessLookupError, PermissionError):
+        path.unlink(missing_ok=True)
+        return None
+
+
+def terminate_pid(pid: int) -> None:
+    try:
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(20):
+            time.sleep(0.05)
+            os.kill(pid, 0)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def close_widget(name: str | None = None) -> bool:
+    """Close a specific widget or any currently active widget. Returns True if one was closed."""
+    closed = False
+    if name:
+        pf = pid_file_for(name)
+        pid = read_pid(pf)
+        if pid is not None:
+            terminate_pid(pid)
+            pf.unlink(missing_ok=True)
+            closed = True
+
+    active_pid = read_pid(ACTIVE_PID_FILE)
+    if active_pid is not None and (name is None or not closed):
+        terminate_pid(active_pid)
+        ACTIVE_PID_FILE.unlink(missing_ok=True)
+        closed = True
+
+    return closed
+
+
+def list_plugins() -> list[str]:
+    if not PLUGINS_DIR.is_dir():
+        return []
+    return sorted(p.stem for p in PLUGINS_DIR.glob("*.py") if not p.name.startswith("_"))
+
+
+def load_plugin(name: str):
+    plugin_path = PLUGINS_DIR / f"{name}.py"
+    if not plugin_path.is_file():
+        print(f"Widget plugin '{name}' not found at {plugin_path}", file=sys.stderr)
+        sys.exit(1)
+
+    spec = importlib.util.spec_from_file_location(f"mwm_widget_{name}", plugin_path)
+    if spec is None or spec.loader is None:
+        print(f"Failed to load plugin '{name}'", file=sys.stderr)
+        sys.exit(1)
+
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def open_widget(name: str, anchor: str | None, mode: str | None) -> None:
+    # Ensure no overlapping widget remains open
+    close_widget(None)
+
+    plugin = load_plugin(name)
+    resolved_mode = mode or getattr(plugin, "DEFAULT_MODE", "overlay")
+    resolved_anchor = anchor or getattr(plugin, "DEFAULT_ANCHOR", "top-right")
+
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk  # noqa: E402
+    from widgets.core.window import LayerWidgetWindow, WidgetContext, load_css  # noqa: E402
+
+    pf = pid_file_for(name)
+    my_pid = str(os.getpid())
+    pf.write_text(my_pid)
+    ACTIVE_PID_FILE.write_text(my_pid)
+
+    def cleanup(*_args) -> None:
+        if hasattr(plugin, "on_destroy"):
+            try:
+                plugin.on_destroy()
+            except Exception:
+                pass
+        pf.unlink(missing_ok=True)
+        if ACTIVE_PID_FILE.exists() and ACTIVE_PID_FILE.read_text().strip() == my_pid:
+            ACTIVE_PID_FILE.unlink(missing_ok=True)
+
+    signal.signal(signal.SIGTERM, lambda *_: win.request_close())
+
+    load_css()
+    win = LayerWidgetWindow(name=name, anchor=resolved_anchor, mode=resolved_mode)
+    ctx = WidgetContext(
+        plugin_name=name,
+        anchor=resolved_anchor,
+        mode=resolved_mode,
+        close_cb=win.request_close,
+    )
+    content = plugin.build_widget(ctx)
+    win.set_content(content)
+    win.show_all()
+
+    try:
+        Gtk.main()
+    finally:
+        cleanup()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="mwm-widget: Reusable Layer-Shell widget runner")
+    parser.add_argument("action", choices=["toggle", "open", "close", "list"])
+    parser.add_argument("name", nargs="?", help="Widget plugin name (e.g. media, control-center)")
+    parser.add_argument("--anchor", default=None, help="Window anchor (top-right, top-center, top-left)")
+    parser.add_argument("--mode", choices=["overlay", "panel"], default=None, help="Presentation mode")
+    parser.add_argument("--overlay", action="store_const", const="overlay", dest="mode", help="Run in overlay popover mode")
+    parser.add_argument("--panel", action="store_const", const="panel", dest="mode", help="Run in side-panel mode")
+    args = parser.parse_args()
+
+    if args.action == "list":
+        for p in list_plugins():
+            print(p)
+        return
+
+    if args.action == "close":
+        close_widget(args.name)
+        return
+
+    if not args.name:
+        parser.error(f"'{args.action}' requires a widget <name>")
+
+    if args.action == "toggle":
+        if read_pid(pid_file_for(args.name)) is not None:
+            close_widget(args.name)
+            return
+        open_widget(args.name, args.anchor, args.mode)
+    elif args.action == "open":
+        open_widget(args.name, args.anchor, args.mode)
+
+
+if __name__ == "__main__":
+    main()

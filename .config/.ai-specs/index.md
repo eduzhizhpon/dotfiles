@@ -25,6 +25,7 @@
 | [`my-wm/configs/`](file:///home/user/.config/my-wm/configs) | Per-device monitor and display workspace configurations (`$DEVICE.json`), power profiles (`power.json`), and default night light config (`nightlight.json`; local runtime overrides persist in `${XDG_STATE_HOME:-~/.local/state}/my-wm/nightlight.json`) | — |
 | [`sway/`](file:///home/user/.config/sway) | Sway WM configuration and scripts | — |
 | [`waybar/`](file:///home/user/.config/waybar) | Dynamic Waybar status bar (`launch.sh` compiles `/tmp/waybar-config.jsonc`; reloaded via `swaymsg exec ~/.config/waybar/launch.sh`) & modular toolbar plugins (`waybar/toolbar/`) | [Dynamic Waybar & Modular Toolbar Architecture](file:///home/user/.config/.ai-specs/docs/toolbar-architecture.md) |
+| [`my-wm/widgets/`](file:///home/user/.config/my-wm/widgets) | Reusable GTK3 + GtkLayerShell interactive widget & Control Center engine (`mwm-widget --overlay` / `--panel`, composable plugins under `widgets/plugins/`) | [Interactive Widget & Control Center Architecture](file:///home/user/.config/.ai-specs/docs/toolbar-architecture.md#6-reusable-interactive-widget-engine-mwm-widget) |
 | [`dunst/`](file:///home/user/.config/dunst) | Dunst notification daemon configuration | — |
 | [`rofi/`](file:///home/user/.config/rofi) | Rofi application launcher and menu themes | — |
 

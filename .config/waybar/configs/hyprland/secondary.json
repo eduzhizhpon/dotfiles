@@ -2,7 +2,8 @@
     "group/hardware": {
         "orientation": "inherit",
         "modules": [
-            "clock"
+            "clock",
+            "custom/control-center"
         ]
     },
     "modules-left": [

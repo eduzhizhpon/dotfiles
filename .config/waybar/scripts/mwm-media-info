@@ -1,61 +1,132 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# ==============================================================================
+# mwm-media-info: Event-driven Waybar JSON media status emitter
+# Description: Emits single-line Waybar JSON with a static playback icon,
+#              rich track metadata tooltip, and playback state CSS class.
+#              Hides the module completely when no player is active.
+# ==============================================================================
 
-max_length=25
-delay=0.5
-scroll_speed=1
+set -uo pipefail
 
-while getopts "l:" opt; do
-  case $opt in
-    l)
-      max_length="$OPTARG"
-      ;;
-    \?)
-      echo "Invalid option: -$OPTARG" >&2
-      exit 1
-      ;;
-  esac
-done
+PRIORITY_PLAYERS=("chromium" "firefox" "brave" "spotify" "vlc" "mpd")
+LAST_PAUSED_FILE="/tmp/mwm-last-paused-media"
 
-prefix=""
-prefix_len=${#prefix}
-scroll_len=$((max_length - prefix_len))
+ICON_PLAYING=""
+ICON_PAUSED="󰏤"
 
-# Source the common functions file
-source ~/.config/polybar/scripts/media-info-commons
+get_player_status() {
+    playerctl -p "$1" status 2>/dev/null || true
+}
 
-last_song=""
-active_player=""
+get_active_player() {
+    local available=()
+    while IFS= read -r p; do
+        [ -n "$p" ] && available+=("$p")
+    done < <(playerctl -l 2>/dev/null || true)
 
+    [ "${#available[@]}" -eq 0 ] && return 0
+
+    # 1. Prefer any priority player that is currently Playing
+    for pref in "${PRIORITY_PLAYERS[@]}"; do
+        for avail in "${available[@]}"; do
+            if [[ "$avail" == *"$pref"* ]] && [[ "$(get_player_status "$avail")" == "Playing" ]]; then
+                echo "$avail" > "$LAST_PAUSED_FILE"
+                echo "$avail"
+                return 0
+            fi
+        done
+    done
+
+    # 2. Fallback to any other player that is currently Playing
+    for avail in "${available[@]}"; do
+        if [[ "$(get_player_status "$avail")" == "Playing" ]]; then
+            echo "$avail" > "$LAST_PAUSED_FILE"
+            echo "$avail"
+            return 0
+        fi
+    done
+
+    # 3. Fallback to last paused player if still available and Paused
+    if [ -f "$LAST_PAUSED_FILE" ]; then
+        local lp
+        lp=$(cat "$LAST_PAUSED_FILE" 2>/dev/null || true)
+        for avail in "${available[@]}"; do
+            if [[ "$avail" == "$lp" ]] && [[ "$(get_player_status "$avail")" == "Paused" ]]; then
+                echo "$avail"
+                return 0
+            fi
+        done
+    fi
+
+    # 4. Fallback to any Paused player
+    for avail in "${available[@]}"; do
+        if [[ "$(get_player_status "$avail")" == "Paused" ]]; then
+            echo "$avail" > "$LAST_PAUSED_FILE"
+            echo "$avail"
+            return 0
+        fi
+    done
+}
+
+emit_status() {
+    local player
+    player=$(get_active_player)
+
+    if [ -z "$player" ]; then
+        printf '{"text":"","tooltip":"","class":"stopped"}\n'
+        return
+    fi
+
+    local status
+    status=$(get_player_status "$player")
+
+    if [[ "$status" != "Playing" && "$status" != "Paused" ]]; then
+        printf '{"text":"","tooltip":"","class":"stopped"}\n'
+        return
+    fi
+
+    local title artist player_label icon css_class
+    title=$(playerctl -p "$player" metadata --format '{{ title }}' 2>/dev/null || true)
+    artist=$(playerctl -p "$player" metadata --format '{{ artist }}' 2>/dev/null || true)
+    player_label="${player%%.*}"
+    player_label="${player_label^}"
+
+    if [[ "$status" == "Playing" ]]; then
+        icon="$ICON_PLAYING"
+        css_class="playing"
+    else
+        icon="$ICON_PAUSED"
+        css_class="paused"
+    fi
+
+    local header="${title:-Unknown Title}"
+    local meta=""
+    if [ -n "$artist" ]; then
+        meta="${artist} • ${player_label} (${status})"
+    else
+        meta="${player_label} (${status})"
+    fi
+
+    local tooltip
+    tooltip="${header}"$'\n'"${meta}"$'\n\n'"Left Click: Media Controls"$'\n'"Middle Click: Play / Pause"$'\n'"Right Click: Next Track"
+
+    jq -n -c \
+        --arg text "$icon" \
+        --arg tooltip "$tooltip" \
+        --arg class "$css_class" \
+        '{text: $text, tooltip: $tooltip, class: $class}'
+}
+
+# Emit initial state immediately
+emit_status
+
+# Listen for MPRIS changes via playerctl --follow; poll gently if no player is running
 while true; do
-    active_player=$(get_active_player)
-
-    if [ -n "$active_player" ]; then
-        song=$(playerctl -p "$active_player" metadata --format '{{ artist }} - {{ title }}' 2>/dev/null)
-        if is_player_paused "$active_player"; then
-            song="$song (PAUSED)"
-        fi
-    else
-        song=""
+    if playerctl -l &>/dev/null; then
+        playerctl --follow metadata --format '{{status}}|{{artist}}|{{title}}' 2>/dev/null | while IFS= read -r _; do
+            emit_status
+        done
     fi
-
-    if [ -n "$song" ]; then
-        if [[ "$song" != "$last_song" ]]; then
-            song_part=" $song        "
-            len=${#song_part}
-            last_song="$song"
-            i=0
-            # Create a long string for scrolling/padding
-            scroll_song="$song_part"
-            while [ ${#scroll_song} -lt $((len + scroll_len)) ]; do
-                scroll_song+="$song_part"
-            done
-        fi
-        scrolled_text="${scroll_song:i:scroll_len}"
-        echo "$prefix $scrolled_text"
-        ((i=(i + scroll_speed) % len))
-    else
-        echo "$prefix"
-        last_song=""
-    fi
-    sleep $delay
+    emit_status
+    sleep 2
 done

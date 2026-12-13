@@ -164,4 +164,38 @@ Create `~/.config/waybar/toolbar/network/plugins/30-wireguard.sh` implementing `
 ### B. Adding a Brand New Toolbar Button (e.g., `docker` or `bluetooth-custom`)
 1. Create `~/.config/waybar/toolbar/<domain>/button.json`.
 2. Add one or more scripts in `~/.config/waybar/toolbar/<domain>/plugins/`.
-3. Run `~/.config/waybar/launch.sh`. The button will automatically appear in Waybar if its dependencies are installed.
+3. Run `~/.config/my-wm/scripts/theme/reload.sh` (or dispatch `waybar/launch.sh` via compositor IPC). The button will automatically appear in Waybar if its dependencies are installed.
+
+---
+
+## 6. Reusable Interactive Widget Engine (`mwm-widget`)
+
+For rich interactive popovers (buttons, sliders, switches, live-updating cards) that go beyond Rofi list menus, `my-wm` provides a **GTK3 + GtkLayerShell** widget engine with zero external daemon dependencies.
+
+- **CLI Entrypoint:** [`~/.config/my-wm/scripts/mwm-widget`](file:///home/user/.config/my-wm/scripts/mwm-widget) (`toggle | open | close | list` with `--overlay` or `--panel` mode flags)
+- **Core Engine:**
+  - [`my-wm/widgets/core/window.py`](file:///home/user/.config/my-wm/widgets/core/window.py): `LayerWidgetWindow` (`GtkLayerShell.Layer.OVERLAY`, `KeyboardMode.ON_DEMAND`, `Escape` and debounced `focus-out` dismissal). Supports:
+    - **`overlay` mode:** Floating card anchored to `top-right`, `top-center`, `top-left`, etc.
+    - **`panel` mode:** Right-to-left (`SLIDE_LEFT` `Gtk.Revealer`) side panel anchored `TOP | RIGHT | BOTTOM` on the currently focused compositor output (`swaymsg`/`hyprctl` -> `GtkLayerShell.set_monitor`), with responsive width computed from monitor resolution & orientation.
+  - [`my-wm/widgets/core/components.py`](file:///home/user/.config/my-wm/widgets/core/components.py): Reusable UI primitives (`card_header`, `icon_button`, `action_button`, `slider_row`, `toggle_row`, `status_badge`, `divider`).
+  - [`my-wm/widgets/core/style.css`](file:///home/user/.config/my-wm/widgets/core/style.css): Shared card/panel stylesheet importing [`my-wm/theme/generated/waybar-fonts.css`](file:///home/user/.config/my-wm/theme/generated/waybar-fonts.css).
+- **Plugins (`my-wm/widgets/plugins/<name>.py`):**
+  - Each plugin exposes `build_widget(ctx) -> Gtk.Widget`, optional `DEFAULT_MODE` (`"overlay"` | `"panel"`), `DEFAULT_ANCHOR`, and `on_destroy()`.
+  - [`media.py`](file:///home/user/.config/my-wm/widgets/plugins/media.py): Standalone media popover (`--overlay`) and embeddable media card (`embedded=True`).
+  - [`datetime.py`](file:///home/user/.config/my-wm/widgets/plugins/datetime.py): Live date & time card.
+  - [`notifications.py`](file:///home/user/.config/my-wm/widgets/plugins/notifications.py): `dunstctl`-backed notification history, DND toggle, and clear/dismiss controls.
+  - [`control-center.py`](file:///home/user/.config/my-wm/widgets/plugins/control-center.py): Composable side panel (`--panel`) combining `datetime`, `media`, and `notifications`, triggered from `custom/control-center` to the right of `clock` on all Waybar monitors.
+
+### How to Add a New Widget & Extend `control-center`
+
+1. **Create the widget plugin** at `~/.config/my-wm/widgets/plugins/<name>.py`:
+   - Use shared primitives from `widgets.core.components` (`make_label`, `card_header`, `icon_button`, `action_button`, `slider_row`, `toggle_row`, `status_badge`, `divider`) and `.mwm-section` CSS class for card framing.
+   - Implement `build_widget(ctx, embedded: bool = False) -> Gtk.Widget` (or `build_widget(ctx)` if panel-only). When `embedded=True`, omit the standalone `card_header(..., on_close=ctx.close)`.
+   - Implement `on_destroy()` to remove any `GLib.timeout_add` / `GLib.timeout_add_seconds` timers.
+   - Keep all UI strings in English and consume theme tokens/classes from `my-wm/widgets/core/style.css` (which imports `my-wm/theme/generated/waybar-fonts.css`).
+2. **Test standalone** (optional):
+   - `~/.config/my-wm/scripts/mwm-widget toggle <name> --overlay`
+3. **Add to `control-center`:**
+   - Import the plugin in [`control-center.py`](file:///home/user/.config/my-wm/widgets/plugins/control-center.py).
+   - Pack `new_widget.build_widget(ctx, embedded=True)` (or `build_widget(ctx)`) into `body` inside `Gtk.ScrolledWindow`.
+   - Add the module to the `on_destroy()` cleanup tuple in `control-center.py`.

@@ -33,9 +33,9 @@ window#waybar {
 #backlight:hover,
 #custom-network:hover,
 #battery:hover,
-#custom-nowplaying-icon:hover,
-box:hover > #custom-network,
-box:hover > #custom-nowplaying-icon {
+#custom-nowplaying:hover,
+#custom-control-center:hover,
+box:hover > #custom-network {
   background: rgba(255, 255, 255, 0.1);
   box-shadow: none;
 }
@@ -60,7 +60,7 @@ box:hover > #custom-nowplaying-icon {
 #tray,
 #window,
 #custom-weather,
-#nowplaying,
+#custom-nowplaying,
 #hardware,
 #workspaces {
   background: rgba(26, 17, 15, 0.72);
@@ -79,13 +79,13 @@ window#waybar.empty #window {
 }
 
 #custom-weather,
-#nowplaying,
+#custom-nowplaying,
 #hardware {
   margin-left: 5px;
 }
 
-#nowplaying {
-  /* min-width: 2.8rem; */
+#custom-nowplaying {
+  padding: 0 12px;
 }
 
 /* -----------------------------------------------------

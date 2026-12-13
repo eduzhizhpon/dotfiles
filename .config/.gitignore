@@ -44,3 +44,8 @@
 my-wm/theme/generated/*
 !my-wm/theme/generated/.gitkeep
 my-wm/bin/*
+
+# Ignore Python bytecode caches
+**/__pycache__/
+*.pyc
+*.pyo
