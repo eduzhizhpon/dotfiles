@@ -183,8 +183,22 @@ For rich interactive popovers (buttons, sliders, switches, live-updating cards) 
   - Each plugin exposes `build_widget(ctx) -> Gtk.Widget`, optional `DEFAULT_MODE` (`"overlay"` | `"panel"`), `DEFAULT_ANCHOR`, and `on_destroy()`.
   - [`media.py`](file:///home/user/.config/my-wm/widgets/plugins/media.py): Standalone media popover (`--overlay`) and embeddable media card (`embedded=True`).
   - [`datetime.py`](file:///home/user/.config/my-wm/widgets/plugins/datetime.py): Live date & time card.
-  - [`notifications.py`](file:///home/user/.config/my-wm/widgets/plugins/notifications.py): `dunstctl`-backed notification history, DND toggle, and clear/dismiss controls.
+  - [`notifications.py`](file:///home/user/.config/my-wm/widgets/plugins/notifications.py): `dunstctl`-backed notification history (filtering out transient OSD/value-change entries), DND toggle, and clear/dismiss controls.
   - [`control-center.py`](file:///home/user/.config/my-wm/widgets/plugins/control-center.py): Composable side panel (`--panel`) combining `datetime`, `media`, and `notifications`, triggered from `custom/control-center` to the right of `clock` on all Waybar monitors.
+
+---
+
+## 7. Dedicated OSD Module (`mwm-osd`) & Notification Filtering
+
+To prevent transient value-change feedback (volume, microphone mute, screen/keyboard brightness, night light, power profile, keyboard layout) from cluttering Dunst history and the Control Center:
+
+- **Dedicated OSD Daemon & CLI:**
+  - [`my-wm/widgets/core/osd_daemon.py`](file:///home/user/.config/my-wm/widgets/core/osd_daemon.py): Persistent GTK3 + GtkLayerShell `OVERLAY` daemon (`KeyboardMode.NONE`, bottom-center on focused monitor) listening on `/tmp/mwm-osd-<uid>.sock` and styled via [`my-wm/widgets/core/style.css`](file:///home/user/.config/my-wm/widgets/core/style.css) (`.mwm-osd-*` classes).
+  - [`my-wm/scripts/mwm-osd`](file:///home/user/.config/my-wm/scripts/mwm-osd): Lightweight CLI client (`--icon`, `--title`, `--body`, `--value`, `--muted`, `--timeout`, `--tag`, `--close`, `--daemon`) that auto-spawns the daemon if not running.
+  - Consumed by `mwm-volume`, `mwm-brightness`, `mwm-nightlight`, `mwm-power`, and `mwm-next-kb-lang` (with `notify-send` fallback).
+- **Defense-in-Depth Filtering:**
+  - [`dunst/dunstrc`](file:///home/user/.config/dunst/dunstrc) configures `history_ignore = yes` rules for OSD `stack_tag` values (`volume`, `microphone`, `brightness`, `kbd_brightness`, `nightlight`, `power-profile`, `keyboard-layout`, `osd`).
+  - [`notifications.py`](file:///home/user/.config/my-wm/widgets/plugins/notifications.py) filters out OSD entries by `stack_tag`, `category`, and low-urgency OSD summary prefixes before rendering or counting history items.
 
 ### How to Add a New Widget & Extend `control-center`
 

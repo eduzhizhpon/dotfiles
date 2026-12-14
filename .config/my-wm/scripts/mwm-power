@@ -164,6 +164,10 @@ notify_power() {
     local title="$1"
     local body="$2"
     local icon="${3:-⚡}"
+    local osd_bin="$HOME/.config/my-wm/scripts/mwm-osd"
+    if [ -x "$osd_bin" ]; then
+        "$osd_bin" -i "$icon" -T "$title" -b "$body" -t "$NOTIFY_TIMEOUT" --tag power-profile &>/dev/null && return 0
+    fi
     if command -v notify-send &>/dev/null; then
         notify-send \
             -h string:x-dunst-stack-tag:power-profile \

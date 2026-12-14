@@ -435,4 +435,38 @@
 #    appname = "some_volume_notifiers"
 #    set_stack_tag = "volume"
 #
+
+# Exclude transient OSD / value-change notifications from Dunst history
+[osd_history_ignore_volume]
+    stack_tag = "volume"
+    history_ignore = yes
+
+[osd_history_ignore_microphone]
+    stack_tag = "microphone"
+    history_ignore = yes
+
+[osd_history_ignore_brightness]
+    stack_tag = "brightness"
+    history_ignore = yes
+
+[osd_history_ignore_kbd_brightness]
+    stack_tag = "kbd_brightness"
+    history_ignore = yes
+
+[osd_history_ignore_nightlight]
+    stack_tag = "nightlight"
+    history_ignore = yes
+
+[osd_history_ignore_power_profile]
+    stack_tag = "power-profile"
+    history_ignore = yes
+
+[osd_history_ignore_keyboard_layout]
+    stack_tag = "keyboard-layout"
+    history_ignore = yes
+
+[osd_history_ignore_generic]
+    stack_tag = "osd"
+    history_ignore = yes
+
 # vim: ft=cfg

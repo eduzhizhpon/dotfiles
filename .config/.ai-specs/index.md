@@ -20,7 +20,7 @@
 |---|---|---|
 | [`my-wm/scripts/install/`](file:///home/user/.config/my-wm/scripts/install/) | Modular Desktop & Dotfiles Installer Engine (`mwm.sh`) | [Installer & Package Architecture](file:///home/user/.config/.ai-specs/docs/installer-architecture.md) |
 | [`my-wm/theme/`](file:///home/user/.config/my-wm/theme) | Central Theme Contracts (Single Source of Truth) & Compiled Artifacts | [Theme & Font Architecture](file:///home/user/.config/.ai-specs/docs/theme-architecture.md) |
-| [`my-wm/scripts/`](file:///home/user/.config/my-wm/scripts) | Multi-WM Utility Scripts (`mwm-volume`, `mwm-brightness`, `mwm-nightlight`, `mwm-power`, `mwm-monitor-daemon`, `mwm-waybar-peek`, `mwm-next-kb-lang`, etc.) & Native C Sources ([`my-wm/src/`](file:///home/user/.config/my-wm/src)) | — |
+| [`my-wm/scripts/`](file:///home/user/.config/my-wm/scripts) | Multi-WM Utility Scripts (`mwm-volume`, `mwm-brightness`, `mwm-nightlight`, `mwm-power`, `mwm-osd`, `mwm-monitor-daemon`, `mwm-waybar-peek`, `mwm-next-kb-lang`, etc.) & Native C Sources ([`my-wm/src/`](file:///home/user/.config/my-wm/src)) | — |
 | [`my-wm/scripts/theme/`](file:///home/user/.config/my-wm/scripts/theme) | Modular Theme Engine & Component Handlers | [Theme Handlers & CLI](file:///home/user/.config/.ai-specs/docs/theme-architecture.md#modular-handlers-scripts) |
 | [`my-wm/configs/`](file:///home/user/.config/my-wm/configs) | Per-device monitor and display workspace configurations (`$DEVICE.json`), power profiles (`power.json`), and default night light config (`nightlight.json`; local runtime overrides persist in `${XDG_STATE_HOME:-~/.local/state}/my-wm/nightlight.json`) | — |
 | [`sway/`](file:///home/user/.config/sway) | Sway WM configuration and scripts | — |

@@ -34,6 +34,11 @@ notify_brightness() {
         icon="☀️"
     fi
 
+    local osd_bin="$HOME/.config/my-wm/scripts/mwm-osd"
+    if [ -x "$osd_bin" ]; then
+        "$osd_bin" -i "$icon" -T "Brightness" -v "$brightness" -t "$NOTIFY_TIMEOUT" --tag brightness &>/dev/null && return 0
+    fi
+
     if command -v notify-send &>/dev/null; then
         notify-send \
             -h int:value:"$brightness" \
@@ -57,6 +62,11 @@ notify_kbd_brightness() {
 
     if [ -z "$kbd_brightness" ]; then
         return 0
+    fi
+
+    local osd_bin="$HOME/.config/my-wm/scripts/mwm-osd"
+    if [ -x "$osd_bin" ]; then
+        "$osd_bin" -i "⌨️" -T "Keyboard Brightness" -v "$kbd_brightness" -t "$NOTIFY_TIMEOUT" --tag kbd_brightness &>/dev/null && return 0
     fi
 
     if command -v notify-send &>/dev/null; then

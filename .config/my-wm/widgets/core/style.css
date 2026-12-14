@@ -250,3 +250,53 @@ window.mwm-widget-window {
     font-size: 11px;
     border-radius: 9px;
 }
+
+/* Dedicated OSD pill */
+.mwm-osd-card {
+    background-color: @mwm_bg;
+    border: 1px solid @mwm_border;
+    border-radius: 16px;
+    padding: 12px 18px;
+    color: @mwm_fg;
+    min-width: 240px;
+}
+
+.mwm-osd-icon {
+    font-size: 22px;
+    color: @mwm_fg;
+    min-width: 28px;
+}
+
+.mwm-osd-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: @mwm_fg;
+}
+
+.mwm-osd-value {
+    font-size: 12px;
+    font-weight: bold;
+    color: @mwm_fg_muted;
+}
+
+.mwm-osd-body {
+    font-size: 11px;
+    color: @mwm_fg_muted;
+}
+
+.mwm-osd-progress trough {
+    background-color: @mwm_surface;
+    border-radius: 6px;
+    min-height: 6px;
+    min-width: 170px;
+}
+
+.mwm-osd-progress progress {
+    background-color: @mwm_primary;
+    border-radius: 6px;
+    min-height: 6px;
+}
+
+.mwm-osd-progress.mwm-osd-muted progress {
+    background-color: @mwm_fg_muted;
+}

@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""mwm-osd: Fast CLI client for the Layer-Shell On-Screen Display (OSD) daemon."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import time
+
+WIDGETS_PARENT = Path(__file__).resolve().parent.parent
+DAEMON_MODULE = "widgets.core.osd_daemon"
+SOCKET_PATH = Path(f"/tmp/mwm-osd-{os.getuid()}.sock")
+
+
+def _send_payload(payload: dict) -> bool:
+    data = json.dumps(payload).encode("utf-8")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(0.5)
+            client.connect(str(SOCKET_PATH))
+            client.sendall(data)
+        return True
+    except OSError:
+        return False
+
+
+def _start_daemon_detached() -> None:
+    env = os.environ.copy()
+    existing_pp = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = (
+        f"{WIDGETS_PARENT}:{existing_pp}" if existing_pp else str(WIDGETS_PARENT)
+    )
+    subprocess.Popen(
+        [sys.executable, "-m", DAEMON_MODULE],
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="mwm-osd client and daemon")
+    parser.add_argument("--daemon", action="store_true", help="Run OSD daemon in foreground")
+    parser.add_argument("--close", action="store_true", help="Hide any visible OSD")
+    parser.add_argument("-T", "--title", default="", help="OSD title text")
+    parser.add_argument("-b", "--body", default="", help="Optional OSD subtitle/body text")
+    parser.add_argument("-i", "--icon", default="", help="Optional icon/glyph")
+    parser.add_argument("-v", "--value", type=float, default=None, help="Optional percentage (0-100)")
+    parser.add_argument("--muted", action="store_true", help="Style progress bar as muted")
+    parser.add_argument("-t", "--timeout", type=int, default=1500, help="Auto-hide timeout in ms")
+    parser.add_argument("--tag", default="", help="Logical tag for the notice")
+    args = parser.parse_args()
+
+    if args.daemon:
+        sys.path.insert(0, str(WIDGETS_PARENT))
+        from widgets.core.osd_daemon import run_daemon
+
+        return run_daemon()
+
+    if args.close:
+        _send_payload({"action": "close"})
+        return 0
+
+    if not args.title and not args.body:
+        parser.error("--title or --body is required")
+
+    payload = {
+        "title": args.title,
+        "body": args.body,
+        "icon": args.icon,
+        "value": args.value,
+        "muted": args.muted,
+        "timeout": args.timeout,
+        "tag": args.tag,
+    }
+
+    if _send_payload(payload):
+        return 0
+
+    _start_daemon_detached()
+    for _ in range(30):
+        time.sleep(0.05)
+        if _send_payload(payload):
+            return 0
+
+    print("mwm-osd: failed to connect to OSD daemon", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

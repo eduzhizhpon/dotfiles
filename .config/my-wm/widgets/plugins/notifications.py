@@ -1,5 +1,7 @@
 """Notifications widget plugin backed by dunstctl for mwm-widget."""
 
+import html
+from html.parser import HTMLParser
 import json
 import subprocess
 import gi
@@ -13,6 +15,27 @@ DEFAULT_MODE = "overlay"
 DEFAULT_ANCHOR = "top-right"
 
 _STATE = {"timer_id": None}
+
+OSD_STACK_TAGS = frozenset({
+    "volume",
+    "microphone",
+    "brightness",
+    "kbd_brightness",
+    "nightlight",
+    "power-profile",
+    "keyboard-layout",
+    "osd",
+})
+
+OSD_CATEGORIES = frozenset({"osd", "device.volume", "device.brightness"})
+
+OSD_SUMMARY_PREFIXES = (
+    "Volume:",
+    "Microphone:",
+    "Brightness:",
+    "Keyboard Brightness:",
+    "Keyboard Layout",
+)
 
 
 def _run_dunstctl(*args: str) -> str:
@@ -48,6 +71,89 @@ def _extract(field: dict | str, default: str = "") -> str:
         val = field.get("data", default)
         return str(val) if val is not None else default
     return str(field) if field is not None else default
+
+
+class _HTMLTextExtractor(HTMLParser):
+    """Strip HTML tags cleanly while preserving spacing and img alt text."""
+
+    _BREAK_TAGS = frozenset({"br", "p", "div", "li", "tr"})
+    _SKIP_TAGS = frozenset({"script", "style"})
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self._parts: list[str] = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag = tag.lower()
+        if tag in self._SKIP_TAGS:
+            self._skip_depth += 1
+            return
+        if self._skip_depth:
+            return
+        if tag in self._BREAK_TAGS:
+            self._parts.append(" ")
+        elif tag == "img":
+            for k, v in attrs:
+                if k.lower() == "alt" and v:
+                    self._parts.append(f" {v} ")
+                    break
+
+    def handle_endtag(self, tag: str) -> None:
+        tag = tag.lower()
+        if tag in self._SKIP_TAGS and self._skip_depth > 0:
+            self._skip_depth -= 1
+        elif not self._skip_depth and tag in self._BREAK_TAGS:
+            self._parts.append(" ")
+
+    def handle_data(self, data: str) -> None:
+        if not self._skip_depth:
+            self._parts.append(data)
+
+    def handle_entityref(self, name: str) -> None:
+        if not self._skip_depth:
+            self._parts.append(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        if not self._skip_depth:
+            self._parts.append(f"&#{name};")
+
+    def get_text(self) -> str:
+        return "".join(self._parts)
+
+
+def _strip_html(text: str) -> str:
+    """Convert HTML-formatted notification text into clean single-line plain text."""
+    if not text:
+        return ""
+    if "<" in text or "&" in text:
+        parser = _HTMLTextExtractor()
+        try:
+            parser.feed(text)
+            parser.close()
+            text = parser.get_text()
+        except Exception:
+            pass
+        text = html.unescape(text)
+    return " ".join(text.split())
+
+
+def _is_osd_notification(item: dict) -> bool:
+    """Return True if a Dunst history entry is a transient value-change / OSD notice."""
+    stack_tag = _extract(item.get("stack_tag")).strip().lower()
+    if stack_tag in OSD_STACK_TAGS:
+        return True
+
+    category = _extract(item.get("category")).strip().lower()
+    if category in OSD_CATEGORIES:
+        return True
+
+    urgency = _extract(item.get("urgency")).strip().upper()
+    summary = _extract(item.get("summary")).strip()
+    if urgency == "LOW" and summary.startswith(OSD_SUMMARY_PREFIXES):
+        return True
+
+    return False
 
 
 def build_widget(_ctx) -> Gtk.Widget:
@@ -95,7 +201,7 @@ def build_widget(_ctx) -> Gtk.Widget:
 
     def refresh(force: bool = False) -> bool:
         paused = _run_dunstctl("is-paused") == "true"
-        history = _get_history()
+        history = [item for item in _get_history() if not _is_osd_notification(item)]
 
         dnd_btn.set_label("󰂛 DND" if paused else " DND")
         dnd_ctx = dnd_btn.get_style_context()
@@ -130,8 +236,8 @@ def build_widget(_ctx) -> Gtk.Widget:
         for item in history[:25]:
             nid = _extract(item.get("id"))
             appname = _extract(item.get("appname"), "App")
-            summary = _extract(item.get("summary"), "Notification")
-            body = _extract(item.get("body"), "").replace("\n", " ").strip()
+            summary = _strip_html(_extract(item.get("summary"), "Notification")) or "Notification"
+            body = _strip_html(_extract(item.get("body"), ""))
             urgency = _extract(item.get("urgency"), "NORMAL").upper()
 
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)

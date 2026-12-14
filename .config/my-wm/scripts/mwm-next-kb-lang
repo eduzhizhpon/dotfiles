@@ -18,8 +18,12 @@ handle_error() {
 }
 
 notify() {
+    local osd_bin="$HOME/.config/my-wm/scripts/mwm-osd"
+    if [ -x "$osd_bin" ]; then
+        "$osd_bin" -i "⌨️" -T "Keyboard Layout" -b "$1" -t 1000 --tag keyboard-layout &>/dev/null && return 0
+    fi
     if command -v notify-send &>/dev/null; then
-        notify-send -t 1000 -u low "Keyboard Layout" "$1"
+        notify-send -h string:x-dunst-stack-tag:keyboard-layout -t 1000 -u low "Keyboard Layout" "$1"
     else
         echo "$1"
     fi
