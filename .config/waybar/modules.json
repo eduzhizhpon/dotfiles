@@ -149,7 +149,7 @@
     "format-connected": "󰂱",
     "interval": 30,
     "format-no-controller": "󰂲 ",
-    "on-click": "blueman-manager"
+    "on-click": "overskride"
   },
   "network": {
     "format": "",

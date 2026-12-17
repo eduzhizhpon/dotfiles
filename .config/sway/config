@@ -197,6 +197,9 @@ input type:pointer {
 # Layout defaults:
 #
     for_window [app_id="xdg-desktop-portal-gtk"] floating enable, move position center
+    for_window [app_id="^(org\.pulseaudio\.)?pavucontrol$"] floating enable, resize set 800 600, move position center
+    for_window [app_id="^(\.)?blueman-manager(-wrapped)?$"] floating enable, resize set 800 600, move position center
+    for_window [app_id="^(io\.github\.kaii_lb\.Overskride|overskride)$"] floating enable, resize set 800 600, move position center
     for_window [title="(?i)^picture[- ]in[- ]picture$"] floating enable, sticky enable, inhibit_idle visible
 #
 # Scratchpad:

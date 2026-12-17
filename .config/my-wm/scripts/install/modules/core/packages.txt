@@ -39,7 +39,7 @@ wget
 curl
 bluez
 bluez-utils
-blueman
+overskride-bin
 
 # Archives
 p7zip

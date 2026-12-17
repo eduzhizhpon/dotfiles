@@ -138,7 +138,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="mwm-widget: Reusable Layer-Shell widget runner")
     parser.add_argument("action", choices=["toggle", "open", "close", "list"])
     parser.add_argument("name", nargs="?", help="Widget plugin name (e.g. media, control-center)")
-    parser.add_argument("--anchor", default=None, help="Window anchor (top-right, top-center, top-left)")
+    parser.add_argument("--anchor", default=None, help="Window anchor (top-right, top-center, top-left, cursor)")
     parser.add_argument("--mode", choices=["overlay", "panel"], default=None, help="Presentation mode")
     parser.add_argument("--overlay", action="store_const", const="overlay", dest="mode", help="Run in overlay popover mode")
     parser.add_argument("--panel", action="store_const", const="panel", dest="mode", help="Run in side-panel mode")

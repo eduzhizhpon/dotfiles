@@ -71,7 +71,8 @@ The MWM Toolbar Engine provides a **two-level modular plugin architecture** for 
    - **Zero-Dependency Auto-Discovery:** A button is injected into Waybar **only if at least one of its plugins is installed/available** on the host system. If none of its underlying tools are installed, the button is automatically omitted from the bar.
 
 2. **Level 2 — Domain Sub-Plugins (`toolbar/<domain>/plugins/<NN>-<name>.sh`):**
-   - Inside a domain (e.g. `toolbar/network/plugins/`), independent drop-in scripts (`10-lan.sh`, `20-tailscale.sh`, `30-wireguard.sh`, etc.) contribute to the button's **icon**, **concise tooltip**, and **interactive Rofi dialog**.
+   - Inside a domain (e.g. `toolbar/network/plugins/`), independent drop-in scripts (`10-lan.sh`, `20-tailscale.sh`, `30-wireguard.sh`, etc.) contribute to the button's **icon** and **concise tooltip** (`status` mode).
+   - Interactive click menus (`mwm-toolbar menu <domain>`) delegate directly to the corresponding **`mwm-widget`** plugin (`my-wm/widgets/plugins/<domain>.py`) in `--overlay` mode (no Rofi).
    - If a tool (such as `tailscale`) is not installed, `plugin_is_available()` returns non-zero and `mwm-toolbar` completely ignores that plugin without breaking or cluttering the parent button.
 
 ```mermaid
@@ -175,13 +176,16 @@ For rich interactive popovers (buttons, sliders, switches, live-updating cards) 
 - **CLI Entrypoint:** [`~/.config/my-wm/scripts/mwm-widget`](file:///home/user/.config/my-wm/scripts/mwm-widget) (`toggle | open | close | list` with `--overlay` or `--panel` mode flags)
 - **Core Engine:**
   - [`my-wm/widgets/core/window.py`](file:///home/user/.config/my-wm/widgets/core/window.py): `LayerWidgetWindow` (`GtkLayerShell.Layer.OVERLAY`, `KeyboardMode.ON_DEMAND`, `Escape` and debounced `focus-out` dismissal). Supports:
-    - **`overlay` mode:** Floating card anchored to `top-right`, `top-center`, `top-left`, etc.
+    - **`overlay` mode:** Floating card anchored to `top-right`, `top-center`, `top-left`, or `cursor` (centers horizontally under the pointer via `hyprctl cursorpos -j` on Hyprland, falling back to `top-right` on Sway since Sway IPC does not expose global pointer coordinates).
     - **`panel` mode:** Right-to-left (`SLIDE_LEFT` `Gtk.Revealer`) side panel anchored `TOP | RIGHT | BOTTOM` on the currently focused compositor output (`swaymsg`/`hyprctl` -> `GtkLayerShell.set_monitor`), with responsive width computed from monitor resolution & orientation.
   - [`my-wm/widgets/core/components.py`](file:///home/user/.config/my-wm/widgets/core/components.py): Reusable UI primitives (`card_header`, `icon_button`, `action_button`, `slider_row`, `toggle_row`, `status_badge`, `divider`).
   - [`my-wm/widgets/core/style.css`](file:///home/user/.config/my-wm/widgets/core/style.css): Shared card/panel stylesheet importing [`my-wm/theme/generated/waybar-fonts.css`](file:///home/user/.config/my-wm/theme/generated/waybar-fonts.css).
 - **Plugins (`my-wm/widgets/plugins/<name>.py`):**
   - Each plugin exposes `build_widget(ctx) -> Gtk.Widget`, optional `DEFAULT_MODE` (`"overlay"` | `"panel"`), `DEFAULT_ANCHOR`, and `on_destroy()`.
   - [`media.py`](file:///home/user/.config/my-wm/widgets/plugins/media.py): Standalone media popover (`--overlay`) and embeddable media card (`embedded=True`).
+  - [`network.py`](file:///home/user/.config/my-wm/widgets/plugins/network.py): Interactive Network & Connectivity popover (`mwm-toolbar menu network`) with interface IP copy buttons, optional Tailscale controls (`pkexec`), and `nmtui` launcher.
+  - [`brightness.py`](file:///home/user/.config/my-wm/widgets/plugins/brightness.py): Interactive Brightness & Night Light popover (`mwm-brightness menu`) with live screen/keyboard backlight sliders, quick percentage presets, and `mwm-nightlight` mode/temperature controls.
+  - [`power.py`](file:///home/user/.config/my-wm/widgets/plugins/power.py): Interactive Power & Battery popover (`mwm-power menu`) with live battery/AC status, Auto/Force profile toggles, and direct Battery/AC auto-switch profile selectors.
   - [`datetime.py`](file:///home/user/.config/my-wm/widgets/plugins/datetime.py): Live date & time card.
   - [`notifications.py`](file:///home/user/.config/my-wm/widgets/plugins/notifications.py): `dunstctl`-backed notification history (filtering out transient OSD/value-change entries), DND toggle, and clear/dismiss controls.
   - [`control-center.py`](file:///home/user/.config/my-wm/widgets/plugins/control-center.py): Composable side panel (`--panel`) combining `datetime`, `media`, and `notifications`, triggered from `custom/control-center` to the right of `clock` on all Waybar monitors.

@@ -155,55 +155,21 @@ cmd_status() {
 }
 
 # Command: menu <domain>
-# Opens unified Rofi dialog combining all active plugins in the domain
+# Opens interactive mwm-widget overlay for the domain (no Rofi)
 cmd_menu() {
     local domain="$1"
     local domain_dir="$TOOLBAR_DIR/$domain"
     [ -d "$domain_dir" ] || exit 1
 
-    local domain_title="$domain"
-    local domain_signal=8
-    if [ -f "$domain_dir/button.json" ]; then
-        domain_title=$(jq -r '.title // "'"$domain"'"' "$domain_dir/button.json" 2>/dev/null || echo "$domain")
-        domain_signal=$(jq -r '.waybar.signal // 8' "$domain_dir/button.json" 2>/dev/null || echo 8)
+    local widget_script="$HOME/.config/my-wm/scripts/mwm-widget"
+    local widget_plugin="$HOME/.config/my-wm/widgets/plugins/${domain}.py"
+
+    if [ -x "$widget_script" ] && [ -f "$widget_plugin" ]; then
+        exec "$widget_script" toggle "$domain" --overlay
     fi
 
-    load_domain_plugins "$domain_dir"
-    [ "${#ACTIVE_PLUGINS[@]}" -gt 0 ] || exit 0
-
-    local menu_entries=()
-    for plugin_file in "${ACTIVE_PLUGINS[@]}"; do
-        unset -f plugin_is_available plugin_bar plugin_tooltip plugin_menu_items plugin_menu_handle 2>/dev/null || true
-        # shellcheck source=/dev/null
-        source "$plugin_file"
-
-        if declare -F plugin_menu_items >/dev/null; then
-            while IFS= read -r item; do
-                [ -n "$item" ] && menu_entries+=("$item")
-            done < <(plugin_menu_items 2>/dev/null || true)
-        fi
-    done
-
-    [ "${#menu_entries[@]}" -gt 0 ] || exit 0
-
-    local chosen
-    chosen=$(printf "%s\n" "${menu_entries[@]}" | rofi -dmenu -i -p "$domain_title" -selected-row 0) || exit 0
-    [ -z "$chosen" ] && exit 0
-
-    # Dispatch chosen item to each plugin until one handles it (returns 0)
-    for plugin_file in "${ACTIVE_PLUGINS[@]}"; do
-        unset -f plugin_is_available plugin_bar plugin_tooltip plugin_menu_items plugin_menu_handle 2>/dev/null || true
-        # shellcheck source=/dev/null
-        source "$plugin_file"
-
-        if declare -F plugin_menu_handle >/dev/null; then
-            if plugin_menu_handle "$chosen"; then
-                sleep 0.2
-                refresh_toolbar "$domain_signal"
-                exit 0
-            fi
-        fi
-    done
+    notify_toolbar "Toolbar" "No widget plugin found for '${domain}'"
+    exit 1
 }
 
 # Command: list-domains
