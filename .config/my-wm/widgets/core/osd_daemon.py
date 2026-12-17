@@ -21,6 +21,15 @@ PID_PATH = Path(f"/tmp/mwm-osd-{os.getuid()}.pid")
 DEFAULT_TIMEOUT_MS = 1500
 
 
+def _set_label_markup_or_text(label: Gtk.Label, text: str) -> None:
+    """Render valid Pango markup on a label, falling back to plain text."""
+    try:
+        Pango.parse_markup(text, -1, "\x00")
+        label.set_markup(text)
+    except GLib.Error:
+        label.set_text(text)
+
+
 class OsdWindow(Gtk.Window):
     """Non-focusable bottom-center Layer-Shell OSD pill."""
 
@@ -139,10 +148,10 @@ class OsdWindow(Gtk.Window):
         else:
             self._icon_lbl.hide()
 
-        self._title_lbl.set_text(title or "Notice")
+        _set_label_markup_or_text(self._title_lbl, title or "Notice")
 
         if body:
-            self._body_lbl.set_text(body)
+            _set_label_markup_or_text(self._body_lbl, body)
             self._body_lbl.show()
         else:
             self._body_lbl.hide()
