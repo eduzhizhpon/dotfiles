@@ -255,11 +255,11 @@ bindsym $mod+$alt+$right resize grow width 10px
 # Custom keybids
 #
 
-# Use mwm-volume to adjust volume in PulseAudio / PipeWire with Dunst notifications.
-bindsym XF86AudioRaiseVolume exec --no-startup-id ~/.config/my-wm/scripts/mwm-volume up
-bindsym XF86AudioLowerVolume exec --no-startup-id ~/.config/my-wm/scripts/mwm-volume down
-bindsym XF86AudioMute exec --no-startup-id ~/.config/my-wm/scripts/mwm-volume mute
-bindsym XF86AudioMicMute exec --no-startup-id ~/.config/my-wm/scripts/mwm-volume mic-mute
+# Use mwm-volume to adjust volume in PulseAudio / PipeWire with OSD/Dunst notifications.
+bindsym --locked XF86AudioRaiseVolume exec --no-startup-id ~/.config/my-wm/scripts/mwm-volume up
+bindsym --locked XF86AudioLowerVolume exec --no-startup-id ~/.config/my-wm/scripts/mwm-volume down
+bindsym --locked XF86AudioMute exec --no-startup-id ~/.config/my-wm/scripts/mwm-volume mute
+bindsym --locked XF86AudioMicMute exec --no-startup-id ~/.config/my-wm/scripts/mwm-volume mic-mute
 
 # Keyboard layout
 bindsym $mod+space input type:keyboard xkb_switch_layout next
@@ -267,9 +267,9 @@ bindsym $mod+space input type:keyboard xkb_switch_layout next
 # Alter terminal
 bindsym $mod+Shift+Return exec foot
 
-# Backlight (Monitor and Keyboard) with Dunst notifications
-bindsym XF86MonBrightnessDown exec --no-startup-id ~/.config/my-wm/scripts/mwm-brightness down
-bindsym XF86MonBrightnessUp exec --no-startup-id ~/.config/my-wm/scripts/mwm-brightness up
+# Backlight (Monitor and Keyboard) with OSD/Dunst notifications
+bindsym --locked XF86MonBrightnessDown exec --no-startup-id ~/.config/my-wm/scripts/mwm-brightness down
+bindsym --locked XF86MonBrightnessUp exec --no-startup-id ~/.config/my-wm/scripts/mwm-brightness up
 bindsym XF86KbdBrightnessDown exec --no-startup-id ~/.config/my-wm/scripts/mwm-brightness kbd-down
 bindsym XF86KbdBrightnessUp exec --no-startup-id ~/.config/my-wm/scripts/mwm-brightness kbd-up
 

@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "timeout_ms": 350,
+  "base_step": 1,
+  "step_increment": 1,
+  "max_step": 10,
+  "volume": {},
+  "brightness": {}
+}

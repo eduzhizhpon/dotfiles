@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+#
+# mwm-step-accel: Dynamic step acceleration helper for rapid keyboard input
+# (e.g., volume and brightness keys across Sway, Hyprland, and other WMs).
+#
+# Usage:
+#   mwm-step-accel <channel> <direction>
+#   mwm-step-accel reset [channel]
+#
+# Configuration (Single Source of Truth):
+#   ~/.config/my-wm/configs/step-accel.json
+#
+# Environment overrides (optional):
+#   MWM_ACCEL_CONFIG          Path to JSON configuration file
+#   MWM_ACCEL_ENABLED         "true" or "false"
+#   MWM_ACCEL_TIMEOUT_MS      Max ms between inputs to continue accelerating
+#   MWM_ACCEL_BASE_STEP       Initial step size on first/slow input
+#   MWM_ACCEL_STEP_INCREMENT  Amount added to step on each consecutive fast input
+#   MWM_ACCEL_MAX_STEP        Maximum step cap
+#
+
+set -euo pipefail
+
+CONFIG_FILE="${MWM_ACCEL_CONFIG:-$HOME/.config/my-wm/configs/step-accel.json}"
+STATE_DIR="${MWM_ACCEL_STATE_DIR:-${XDG_RUNTIME_DIR:-/tmp}/mwm-step-accel}"
+
+DEFAULT_ENABLED="true"
+DEFAULT_TIMEOUT_MS=350
+DEFAULT_BASE_STEP=1
+DEFAULT_STEP_INCREMENT=1
+DEFAULT_MAX_STEP=10
+
+now_ms() {
+    if [ -n "${EPOCHREALTIME:-}" ]; then
+        local rt="$EPOCHREALTIME"
+        local secs="${rt%.*}"
+        local frac="${rt#*.}"
+        printf '%d\n' $(( 10#${secs} * 1000 + 10#${frac:0:3} ))
+    else
+        date +%s%3N
+    fi
+}
+
+is_uint() {
+    [[ "${1:-}" =~ ^[0-9]+$ ]]
+}
+
+load_config() {
+    local channel="$1"
+
+    enabled="$DEFAULT_ENABLED"
+    timeout_ms="$DEFAULT_TIMEOUT_MS"
+    base_step="$DEFAULT_BASE_STEP"
+    step_increment="$DEFAULT_STEP_INCREMENT"
+    max_step="$DEFAULT_MAX_STEP"
+
+    if [ -f "$CONFIG_FILE" ] && command -v jq &>/dev/null; then
+        local parsed
+        if parsed=$(jq -r --arg ch "$channel" '
+            [
+                (if .[$ch] != null and (.[$ch] | has("enabled")) then .[$ch].enabled
+                 elif has("enabled") then .enabled
+                 else true end),
+                (.[$ch].timeout_ms // .timeout_ms // 350),
+                (.[$ch].base_step // .base_step // 1),
+                (.[$ch].step_increment // .step_increment // 1),
+                (.[$ch].max_step // .max_step // 10)
+            ] | @tsv
+        ' "$CONFIG_FILE" 2>/dev/null); then
+            IFS=$'\t' read -r cfg_enabled cfg_timeout cfg_base cfg_inc cfg_max <<< "$parsed"
+            [ -n "${cfg_enabled:-}" ] && enabled="$cfg_enabled"
+            is_uint "${cfg_timeout:-}" && timeout_ms="$cfg_timeout"
+            is_uint "${cfg_base:-}" && base_step="$cfg_base"
+            is_uint "${cfg_inc:-}" && step_increment="$cfg_inc"
+            is_uint "${cfg_max:-}" && max_step="$cfg_max"
+        fi
+    fi
+
+    # Optional environment overrides
+    [ -n "${MWM_ACCEL_ENABLED:-}" ] && enabled="$MWM_ACCEL_ENABLED"
+    is_uint "${MWM_ACCEL_TIMEOUT_MS:-}" && timeout_ms="$MWM_ACCEL_TIMEOUT_MS"
+    is_uint "${MWM_ACCEL_BASE_STEP:-}" && base_step="$MWM_ACCEL_BASE_STEP"
+    is_uint "${MWM_ACCEL_STEP_INCREMENT:-}" && step_increment="$MWM_ACCEL_STEP_INCREMENT"
+    is_uint "${MWM_ACCEL_MAX_STEP:-}" && max_step="$MWM_ACCEL_MAX_STEP"
+
+    # Clamp values to safe bounds
+    (( base_step < 1 )) && base_step=1
+    (( max_step < base_step )) && max_step="$base_step"
+    (( step_increment < 0 )) && step_increment=0
+    (( timeout_ms < 0 )) && timeout_ms=0
+
+    return 0
+}
+
+cmd="${1:-}"
+if [ -z "$cmd" ]; then
+    echo "Usage: $0 <channel> <direction> | reset [channel]" >&2
+    exit 1
+fi
+
+if [ "$cmd" = "reset" ]; then
+    target="${2:-}"
+    if [ -n "$target" ]; then
+        rm -f "$STATE_DIR/${target}.state" "$STATE_DIR/${target}.lock"
+    else
+        rm -rf "$STATE_DIR"
+    fi
+    exit 0
+fi
+
+channel="$cmd"
+direction="${2:-}"
+if [ -z "$direction" ]; then
+    echo "Usage: $0 <channel> <direction>" >&2
+    exit 1
+fi
+
+load_config "$channel"
+
+if [ "$enabled" != "true" ] || (( timeout_ms == 0 )) || (( step_increment == 0 )); then
+    printf '%d\n' "$base_step"
+    exit 0
+fi
+
+mkdir -p "$STATE_DIR"
+state_file="$STATE_DIR/${channel}.state"
+lock_file="$STATE_DIR/${channel}.lock"
+
+compute_step() {
+    local now last_ms last_dir last_step delta step
+    now="$(now_ms)"
+    step="$base_step"
+
+    if [ -f "$state_file" ]; then
+        read -r last_ms last_dir last_step < "$state_file" 2>/dev/null || true
+        if is_uint "${last_ms:-}" && is_uint "${last_step:-}" && [ "${last_dir:-}" = "$direction" ]; then
+            delta=$(( now - last_ms ))
+            if (( delta >= 0 && delta <= timeout_ms )); then
+                step=$(( last_step + step_increment ))
+                if (( step > max_step )); then
+                    step="$max_step"
+                fi
+            fi
+        fi
+    fi
+
+    printf '%d %s %d\n' "$now" "$direction" "$step" > "$state_file"
+    printf '%d\n' "$step"
+}
+
+if command -v flock &>/dev/null; then
+    {
+        flock -w 0.2 9 || true
+        compute_step
+    } 9>"$lock_file"
+else
+    compute_step
+fi

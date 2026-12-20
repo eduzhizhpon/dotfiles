@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-DEFAULT_STEP="2"
+DEFAULT_STEP="1"
 NOTIFY_TIMEOUT=1000
 NOTIFY_REPLACE_ID=1001
 
@@ -82,10 +82,30 @@ notify_kbd_brightness() {
 }
 
 action="${1:-notify}"
-step="${2:-$DEFAULT_STEP}"
+explicit_step="${2:-}"
+
+resolve_step() {
+    local direction="$1"
+    if [ -n "$explicit_step" ]; then
+        printf '%s\n' "$explicit_step"
+        return 0
+    fi
+
+    local accel_bin="$HOME/.config/my-wm/scripts/mwm-step-accel"
+    if [ -x "$accel_bin" ]; then
+        local computed
+        if computed=$("$accel_bin" brightness "$direction" 2>/dev/null) && [[ "$computed" =~ ^[0-9]+$ ]]; then
+            printf '%s\n' "$computed"
+            return 0
+        fi
+    fi
+
+    printf '%s\n' "$DEFAULT_STEP"
+}
 
 case "$action" in
     up|raise|inc|+)
+        step="$(resolve_step up)"
         if command -v brightnessctl &>/dev/null; then
             brightnessctl -q s "+${step}%"
         elif command -v xbacklight &>/dev/null; then
@@ -94,6 +114,7 @@ case "$action" in
         notify_brightness
         ;;
     down|lower|dec|-)
+        step="$(resolve_step down)"
         if command -v brightnessctl &>/dev/null; then
             brightnessctl -q s "${step}%-"
         elif command -v xbacklight &>/dev/null; then
@@ -111,12 +132,14 @@ case "$action" in
         notify_brightness
         ;;
     kbd-up|kbd_up)
+        step="${explicit_step:-$DEFAULT_STEP}"
         if command -v brightnessctl &>/dev/null; then
             brightnessctl -q -d '*::kbd_backlight' s "+${step}%" 2>/dev/null || brightnessctl -q -d 'smc::kbd_backlight' s "+${step}%" 2>/dev/null || true
         fi
         notify_kbd_brightness
         ;;
     kbd-down|kbd_down)
+        step="${explicit_step:-$DEFAULT_STEP}"
         if command -v brightnessctl &>/dev/null; then
             brightnessctl -q -d '*::kbd_backlight' s "${step}%-" 2>/dev/null || brightnessctl -q -d 'smc::kbd_backlight' s "${step}%-" 2>/dev/null || true
         fi
