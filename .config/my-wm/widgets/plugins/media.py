@@ -22,7 +22,7 @@ from widgets.core.components import (  # noqa: E402
     make_label,
 )
 
-DEFAULT_ANCHOR = "top-right"
+DEFAULT_ANCHOR = "cursor"
 PRIORITY_PLAYERS = ("chromium", "firefox", "brave", "spotify", "vlc", "mpd")
 LAST_PAUSED_FILE = Path("/tmp/mwm-last-paused-media")
 ART_SIZE = 56

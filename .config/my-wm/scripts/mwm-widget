@@ -91,7 +91,8 @@ def open_widget(name: str, anchor: str | None, mode: str | None) -> None:
 
     plugin = load_plugin(name)
     resolved_mode = mode or getattr(plugin, "DEFAULT_MODE", "overlay")
-    resolved_anchor = anchor or getattr(plugin, "DEFAULT_ANCHOR", "top-right")
+    default_anchor = "top-right" if resolved_mode == "panel" else "cursor"
+    resolved_anchor = anchor or getattr(plugin, "DEFAULT_ANCHOR", default_anchor)
 
     import gi
 

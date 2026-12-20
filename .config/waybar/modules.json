@@ -102,7 +102,7 @@
     "on-click": "$HOME/.config/my-wm/scripts/mwm-brightness menu",
     "on-click-right": "$HOME/.config/my-wm/scripts/mwm-brightness nightlight-toggle",
     "tooltip": true,
-    "tooltip-format": "Brightness: {percent}%\nLeft Click: Night Light & Brightness\nRight Click: Toggle Night Light"
+    "tooltip-format": "Brightness: {percent}%\nLeft Click: Brightness / Night Light\nRight Click: Toggle Night Light"
   },
   "battery": {
     "disable-scroll": true,

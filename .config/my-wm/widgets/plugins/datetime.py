@@ -9,7 +9,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 from widgets.core.components import make_label  # noqa: E402
 
 DEFAULT_MODE = "overlay"
-DEFAULT_ANCHOR = "top-right"
+DEFAULT_ANCHOR = "cursor"
 
 _STATE = {"timer_id": None}
 

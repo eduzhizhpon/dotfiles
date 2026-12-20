@@ -1,7 +1,10 @@
 """Reusable GTK3 + GtkLayerShell popover & side-panel window for mwm-widget plugins."""
 
 import json
+import os
 from pathlib import Path
+import socket
+import struct
 import subprocess
 import gi
 
@@ -49,8 +52,10 @@ def load_css() -> None:
         )
 
 
-def _get_cursor_pos() -> tuple[int, int] | None:
-    """Query compositor IPC for global cursor coordinates (supported on Hyprland)."""
+def _get_hyprland_cursor_pos() -> tuple[int, int] | None:
+    """Query Hyprland IPC for global cursor coordinates."""
+    if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return None
     try:
         res = subprocess.run(
             ["hyprctl", "cursorpos", "-j"],
@@ -66,6 +71,145 @@ def _get_cursor_pos() -> tuple[int, int] | None:
     except (subprocess.SubprocessError, ValueError, OSError):
         pass
     return None
+
+
+def _sway_cursor_rebase() -> None:
+    """Trigger a 0px Sway cursor move over SWAYSOCK to force wl_pointer.enter delivery."""
+    sock_path = os.environ.get("SWAYSOCK")
+    if not sock_path:
+        return
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(0.1)
+            sock.connect(sock_path)
+            payload = b"seat - cursor move 0 0"
+            sock.sendall(struct.pack("=6sII", b"i3-ipc", len(payload), 0) + payload)
+            sock.recv(1024)
+    except OSError:
+        pass
+
+
+def _probe_wayland_cursor(timeout_ms: int = 150) -> tuple[Gdk.Monitor, int, int] | None:
+    """Resolve the active monitor and monitor-local pointer coordinates via a 1-frame transparent probe."""
+    display = Gdk.Display.get_default()
+    if display is None or display.get_n_monitors() == 0:
+        return None
+
+    result: dict[str, object] = {}
+    probe_windows: list[Gtk.Window] = []
+    state = {"done": False, "nudged": False, "retry_id": None, "timeout_id": None}
+
+    def finish() -> bool:
+        if state["done"]:
+            return False
+        state["done"] = True
+        for key in ("retry_id", "timeout_id"):
+            tid = state[key]
+            if tid is not None:
+                GLib.source_remove(tid)
+                state[key] = None
+        for win in probe_windows:
+            win.destroy()
+        probe_windows.clear()
+        if Gtk.main_level() > 0:
+            Gtk.main_quit()
+        return False
+
+    def trigger_rebase() -> bool:
+        if not state["done"]:
+            _sway_cursor_rebase()
+        return False
+
+    for i in range(display.get_n_monitors()):
+        mon = display.get_monitor(i)
+        if mon is None:
+            continue
+        win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        win.set_decorated(False)
+        win.set_app_paintable(True)
+        screen = win.get_screen()
+        visual = screen.get_rgba_visual() if screen else None
+        if visual is not None:
+            win.set_visual(visual)
+        win.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
+
+        GtkLayerShell.init_for_window(win)
+        GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_namespace(win, "mwm-widget-cursor-probe")
+        GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.NONE)
+        GtkLayerShell.set_exclusive_zone(win, -1)
+        GtkLayerShell.set_monitor(win, mon)
+        for edge in (
+            GtkLayerShell.Edge.TOP,
+            GtkLayerShell.Edge.BOTTOM,
+            GtkLayerShell.Edge.LEFT,
+            GtkLayerShell.Edge.RIGHT,
+        ):
+            GtkLayerShell.set_anchor(win, edge, True)
+
+        def on_draw(_widget, cr) -> bool:
+            cr.set_source_rgba(0, 0, 0, 0.0)
+            cr.set_operator(1)  # CAIRO_OPERATOR_SOURCE
+            cr.paint()
+            if not state["nudged"]:
+                state["nudged"] = True
+                GLib.idle_add(trigger_rebase)
+            return True
+
+        def on_pointer(_widget, event, target_mon=mon) -> bool:
+            if not result:
+                result["monitor"] = target_mon
+                result["x"] = int(event.x)
+                result["y"] = int(event.y)
+                GLib.idle_add(finish)
+            return False
+
+        win.connect("draw", on_draw)
+        win.connect("enter-notify-event", on_pointer)
+        win.connect("motion-notify-event", on_pointer)
+        win.show_all()
+        probe_windows.append(win)
+
+    if not probe_windows:
+        return None
+
+    def retry_rebase() -> bool:
+        state["retry_id"] = None
+        if not state["done"] and not result:
+            _sway_cursor_rebase()
+        return False
+
+    state["retry_id"] = GLib.timeout_add(30, retry_rebase)
+    state["timeout_id"] = GLib.timeout_add(timeout_ms, finish)
+    Gtk.main()
+
+    if "monitor" in result:
+        return result["monitor"], int(result["x"]), int(result["y"])
+    return None
+
+
+def _get_cursor_target() -> tuple[Gdk.Monitor, int, int] | None:
+    """Resolve (Gdk.Monitor, local_x, local_y) for the current pointer across Hyprland, Sway, and Wayland."""
+    display = Gdk.Display.get_default()
+    if display is None:
+        return None
+
+    hypr_pos = _get_hyprland_cursor_pos()
+    if hypr_pos is not None:
+        cx, cy = hypr_pos
+        for i in range(display.get_n_monitors()):
+            mon = display.get_monitor(i)
+            if mon is None:
+                continue
+            geom = mon.get_geometry()
+            if geom.x <= cx < geom.x + geom.width and geom.y <= cy < geom.y + geom.height:
+                return mon, cx - geom.x, cy - geom.y
+        fallback_mon = get_focused_gdk_monitor()
+        if fallback_mon is not None:
+            geom = fallback_mon.get_geometry()
+            return fallback_mon, cx - geom.x, cy - geom.y
+
+    return _probe_wayland_cursor()
 
 
 def _get_focused_output_rect() -> tuple[int, int, int, int] | None:
@@ -138,6 +282,23 @@ def compute_panel_width(monitor: Gdk.Monitor | None) -> int:
     return max(300, min(380, int(w * 0.80)))
 
 
+CURSOR_EDGE_BAND = 72
+
+
+def _resolve_cursor_edge(local_x: int, local_y: int, mon_w: int, mon_h: int) -> str:
+    """Determine which monitor edge the cursor is near ('top', 'bottom', 'left', 'right') or 'free'."""
+    distances = (
+        ("top", max(0, local_y)),
+        ("bottom", max(0, mon_h - local_y)),
+        ("left", max(0, local_x)),
+        ("right", max(0, mon_w - local_x)),
+    )
+    nearest_edge, nearest_dist = min(distances, key=lambda item: item[1])
+    if nearest_dist <= CURSOR_EDGE_BAND:
+        return nearest_edge
+    return "free"
+
+
 class LayerWidgetWindow(Gtk.Window):
     """Floating Layer-Shell window supporting overlay popovers and right-to-left side panels."""
 
@@ -151,9 +312,12 @@ class LayerWidgetWindow(Gtk.Window):
         self._focus_out_timer = None
         self._ready = False
         self._revealer: Gtk.Revealer | None = None
-        self._cursor_target: tuple[int, int] | None = None
+        self._cursor_local_pos: tuple[int, int] | None = None
+        self._cursor_edge: str | None = None
         self._monitor_geom: Gdk.Rectangle | None = None
-        self._cursor_positioned = False
+        self._last_cursor_size: tuple[int, int] = (0, 0)
+
+        cursor_target = _get_cursor_target() if (mode != "panel" and anchor == "cursor") else None
 
         self.set_decorated(False)
         self.set_resizable(False)
@@ -170,10 +334,15 @@ class LayerWidgetWindow(Gtk.Window):
         GtkLayerShell.set_namespace(self, f"mwm-widget-{name}")
         GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
 
-        target_monitor = get_focused_gdk_monitor()
+        target_monitor = cursor_target[0] if cursor_target is not None else get_focused_gdk_monitor()
         if target_monitor is not None:
             GtkLayerShell.set_monitor(self, target_monitor)
             self._monitor_geom = target_monitor.get_geometry()
+
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 8)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.BOTTOM, 8)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.LEFT, 10)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, 10)
 
         if mode == "panel":
             for edge in (
@@ -185,13 +354,22 @@ class LayerWidgetWindow(Gtk.Window):
             panel_w = compute_panel_width(target_monitor)
             self.set_size_request(panel_w, -1)
         elif anchor == "cursor":
-            cursor_pos = _get_cursor_pos()
-            if cursor_pos is not None and self._monitor_geom is not None:
-                self._cursor_target = cursor_pos
-                GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
-                GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.LEFT, True)
-                local_x = max(10, cursor_pos[0] - self._monitor_geom.x - 160)
-                GtkLayerShell.set_margin(self, GtkLayerShell.Edge.LEFT, local_x)
+            if cursor_target is not None and self._monitor_geom is not None:
+                local_x, local_y = cursor_target[1], cursor_target[2]
+                self._cursor_local_pos = (local_x, local_y)
+                self._cursor_edge = _resolve_cursor_edge(
+                    local_x, local_y, self._monitor_geom.width, self._monitor_geom.height
+                )
+                edge_anchors = {
+                    "top": (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.LEFT),
+                    "bottom": (GtkLayerShell.Edge.BOTTOM, GtkLayerShell.Edge.LEFT),
+                    "right": (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.RIGHT),
+                    "left": (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.LEFT),
+                    "free": (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.LEFT),
+                }
+                for edge in edge_anchors[self._cursor_edge]:
+                    GtkLayerShell.set_anchor(self, edge, True)
+                self._position_for_cursor(320, 220)
                 self.connect("size-allocate", self._on_size_allocate_cursor)
             else:
                 for edge in ANCHOR_MAP["top-right"]:
@@ -200,12 +378,6 @@ class LayerWidgetWindow(Gtk.Window):
             edges = ANCHOR_MAP.get(anchor, ANCHOR_MAP["top-right"])
             for edge in edges:
                 GtkLayerShell.set_anchor(self, edge, True)
-
-        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 8)
-        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.BOTTOM, 8)
-        if self._cursor_target is None:
-            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.LEFT, 10)
-        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, 10)
 
         self.connect("key-press-event", self._on_key_press)
         self.connect("map-event", self._on_map_event)
@@ -231,6 +403,12 @@ class LayerWidgetWindow(Gtk.Window):
     def set_content(self, widget: Gtk.Widget) -> None:
         """Mount the plugin's root widget inside the styled container."""
         self._container.pack_start(widget, True, True, 0)
+        if self._cursor_local_pos is not None and self._monitor_geom is not None:
+            widget.show_all()
+            _min_w, nat_w = self.get_preferred_width()
+            _min_h, nat_h = self.get_preferred_height()
+            if nat_w > 1 and nat_h > 1:
+                self._position_for_cursor(nat_w, nat_h)
 
     def request_close(self) -> None:
         """Idempotently close the window and quit the GTK main loop."""
@@ -239,18 +417,42 @@ class LayerWidgetWindow(Gtk.Window):
         self._closing = True
         self.destroy()
 
+    def _position_for_cursor(self, width: int, height: int) -> None:
+        if (
+            self._cursor_local_pos is None
+            or self._cursor_edge is None
+            or self._monitor_geom is None
+            or width <= 1
+            or height <= 1
+        ):
+            return
+        local_x, local_y = self._cursor_local_pos
+        mon_w, mon_h = self._monitor_geom.width, self._monitor_geom.height
+
+        if self._cursor_edge in ("top", "bottom"):
+            max_left = max(10, mon_w - width - 10)
+            margin_left = max(10, min(max_left, local_x - width // 2))
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.LEFT, margin_left)
+        elif self._cursor_edge in ("left", "right"):
+            max_top = max(8, mon_h - height - 8)
+            margin_top = max(8, min(max_top, local_y - height // 2))
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, margin_top)
+        else:
+            max_left = max(10, mon_w - width - 10)
+            max_top = max(8, mon_h - height - 8)
+            margin_left = max(10, min(max_left, local_x - width // 2))
+            margin_top = max(8, min(max_top, local_y - height // 2))
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.LEFT, margin_left)
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, margin_top)
+
     def _on_size_allocate_cursor(self, _widget, allocation) -> None:
-        if self._cursor_positioned or self._cursor_target is None or self._monitor_geom is None:
+        if self._cursor_local_pos is None or self._monitor_geom is None:
             return
-        if allocation.width <= 1:
+        size = (allocation.width, allocation.height)
+        if allocation.width <= 1 or allocation.height <= 1 or size == self._last_cursor_size:
             return
-        self._cursor_positioned = True
-        local_x = self._cursor_target[0] - self._monitor_geom.x
-        margin_left = max(
-            10,
-            min(self._monitor_geom.width - allocation.width - 10, local_x - allocation.width // 2),
-        )
-        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.LEFT, margin_left)
+        self._last_cursor_size = size
+        self._position_for_cursor(allocation.width, allocation.height)
 
     def _on_key_press(self, _widget, event) -> bool:
         if event.keyval == Gdk.KEY_Escape:

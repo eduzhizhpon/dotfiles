@@ -35,7 +35,8 @@ window#waybar {
 #battery:hover,
 #custom-nowplaying:hover,
 #custom-control-center:hover,
-box:hover > #custom-network {
+box:hover > #custom-network,
+box:hover > #custom-control-center {
   background: rgba(255, 255, 255, 0.1);
   box-shadow: none;
 }
