@@ -61,3 +61,4 @@
 3. **Git Cleanliness:** Do not mutate tracked dotfiles in-place with `sed` or similar tools (e.g., `dunst/dunstrc`). Use templates or import directives pointing to `~/.config/my-wm/theme/generated/`.
 4. **Multi-WM Compatibility:** All core theme logic must remain WM-agnostic. WM-specific compilation belongs exclusively inside its own handler (e.g., `scripts/theme/sway/` or `scripts/theme/hypr/`).
 5. **Decoupled Reloads:** Compilation scripts must only generate files in `theme/generated/`. Process reloads must be delegated to `scripts/theme/reload.sh` or triggered via the orchestrator `apply.sh`.
+6. **Git Commit Convention:** Use concise English Conventional Commits (`<type>: <concise imperative summary>`, e.g., `fix: detach privileged widget actions from overlay lifecycle`) and never include `Co-Authored-By:` or AI attribution trailers.

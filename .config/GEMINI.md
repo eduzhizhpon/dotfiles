@@ -29,3 +29,12 @@
 
 3. **Maintain Documentation:**
    - Whenever introducing new components, scripts, or architectural changes, update [`~/.config/.ai-specs/`](file:///home/user/.config/.ai-specs/) to reflect the new state and guidelines.
+
+4. **Git Commit Convention & Template:**
+   - Use concise, English-only Conventional Commits in imperative mood:
+     ```text
+     <type>: <concise imperative summary>
+     ```
+     - Allowed types: `feat`, `fix`, `refactor`, `docs`, `chore`, `style`, `perf`, `test`.
+     - Example: `fix: detach privileged widget actions from overlay lifecycle`
+   - **No AI Co-Author Trailers:** Never append `Co-Authored-By:` or any AI attribution trailers to commit messages.
