@@ -13,6 +13,8 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
 from gi.repository import Gdk, GLib, Gtk, GtkLayerShell  # noqa: E402
 
+from widgets.core.actions import launch_detached_app, spawn_detached_action  # noqa: E402
+
 
 ANCHOR_MAP = {
     "top-right": (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.RIGHT),
@@ -36,6 +38,66 @@ class WidgetContext:
     def close(self) -> None:
         """Close the host window."""
         self._close_cb()
+
+    def run_detached(
+        self,
+        cmd: list[str],
+        *,
+        close_widget: bool = True,
+        waybar_signal: int | None = None,
+        title: str = "",
+        icon: str = "",
+        success_msg: str = "",
+        error_msg: str = "",
+        tag: str = "",
+        timeout_ms: int = 2400,
+    ) -> None:
+        """Run a command in a detached session that survives widget dismissal."""
+        spawn_detached_action(
+            cmd,
+            waybar_signal=waybar_signal,
+            title=title,
+            icon=icon,
+            success_msg=success_msg,
+            error_msg=error_msg,
+            tag=tag,
+            timeout_ms=timeout_ms,
+        )
+        if close_widget:
+            self.close()
+
+    def run_privileged(
+        self,
+        cmd: list[str],
+        *,
+        close_widget: bool = True,
+        waybar_signal: int | None = None,
+        title: str = "",
+        icon: str = "",
+        success_msg: str = "",
+        error_msg: str = "",
+        tag: str = "",
+        timeout_ms: int = 2400,
+    ) -> None:
+        """Run a command via pkexec inside a detached session so Polkit prompts persist."""
+        full_cmd = list(cmd) if (cmd and os.path.basename(cmd[0]) == "pkexec") else ["pkexec", *cmd]
+        self.run_detached(
+            full_cmd,
+            close_widget=close_widget,
+            waybar_signal=waybar_signal,
+            title=title,
+            icon=icon,
+            success_msg=success_msg,
+            error_msg=error_msg,
+            tag=tag,
+            timeout_ms=timeout_ms,
+        )
+
+    def launch_app(self, cmd: list[str], *, close_widget: bool = True) -> None:
+        """Launch an external GUI or terminal application and optionally close the widget."""
+        launch_detached_app(cmd)
+        if close_widget:
+            self.close()
 
 
 def load_css() -> None:

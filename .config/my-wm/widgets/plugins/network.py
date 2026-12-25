@@ -1,5 +1,6 @@
 """Interactive Network & Connectivity widget plugin for mwm-widget."""
 
+import getpass
 import json
 import os
 import re
@@ -149,13 +150,24 @@ def _get_interfaces() -> list[dict]:
     return ifaces
 
 
+def _is_tailscale_operator() -> bool:
+    rc, out = _run_cmd(["tailscale", "debug", "prefs"], timeout=1.5)
+    if rc != 0 or not out:
+        return False
+    try:
+        data = json.loads(out)
+        return data.get("OperatorUser") == getpass.getuser()
+    except ValueError:
+        return False
+
+
 def _get_tailscale_state() -> dict | None:
     if not shutil.which("tailscale"):
         return None
 
     rc, _ = _run_cmd(["systemctl", "is-active", "--quiet", "tailscaled"])
     if rc != 0:
-        return {"state": "daemon_stopped", "ip": "", "host": ""}
+        return {"state": "daemon_stopped", "ip": "", "host": "", "is_operator": False}
 
     _, status_raw = _run_cmd(["tailscale", "status", "--json"], timeout=2.0)
     backend_state = "Stopped"
@@ -174,21 +186,21 @@ def _get_tailscale_state() -> dict | None:
         if ip_out:
             ip = ip_out.splitlines()[0].strip()
 
-    return {"state": backend_state, "ip": ip, "host": host}
+    return {
+        "state": backend_state,
+        "ip": ip,
+        "host": host,
+        "is_operator": _is_tailscale_operator(),
+    }
 
 
-def _launch_nmtui(close_cb) -> None:
+def _launch_nmtui(ctx) -> None:
     if shutil.which("kitty"):
-        subprocess.Popen(
-            ["kitty", "--class", "floating_nmtui", "-e", "nmtui"],
-            start_new_session=True,
-        )
+        ctx.launch_app(["kitty", "--class", "floating_nmtui", "-e", "nmtui"])
     elif shutil.which("foot"):
-        subprocess.Popen(
-            ["foot", "-a", "floating_nmtui", "nmtui"],
-            start_new_session=True,
-        )
-    close_cb()
+        ctx.launch_app(["foot", "-a", "floating_nmtui", "nmtui"])
+    else:
+        ctx.close()
 
 
 def build_widget(ctx, embedded: bool = False) -> Gtk.Widget:
@@ -321,16 +333,36 @@ def build_widget(ctx, embedded: bool = False) -> Gtk.Widget:
                 ip_row.pack_end(_make_copy_btn(ts["ip"]), False, False, 0)
                 ts_section.pack_start(ip_row, False, False, 0)
 
+            def _run_ts_privileged(cmd: list[str], success_msg: str, error_msg: str) -> None:
+                ctx.run_privileged(
+                    cmd,
+                    waybar_signal=8,
+                    title="Tailscale",
+                    icon="󰖂",
+                    success_msg=success_msg,
+                    error_msg=error_msg,
+                    tag="tailscale",
+                )
+
+            is_operator = bool(ts.get("is_operator"))
             btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
             if state == "daemon_stopped":
                 b_start = action_button(
                     "Start Service",
-                    on_click=lambda: _run_async(["pkexec", "systemctl", "start", "tailscaled"]),
+                    on_click=lambda: _run_ts_privileged(
+                        ["systemctl", "start", "tailscaled"],
+                        "Service started",
+                        "Failed to start tailscaled",
+                    ),
                     primary=True,
                 )
                 b_enable = action_button(
                     "Enable & Start",
-                    on_click=lambda: _run_async(["pkexec", "systemctl", "enable", "--now", "tailscaled"]),
+                    on_click=lambda: _run_ts_privileged(
+                        ["systemctl", "enable", "--now", "tailscaled"],
+                        "Service enabled and started",
+                        "Failed to enable tailscaled",
+                    ),
                 )
                 b_start.set_sensitive(not _STATE["busy"])
                 b_enable.set_sensitive(not _STATE["busy"])
@@ -339,11 +371,25 @@ def build_widget(ctx, embedded: bool = False) -> Gtk.Widget:
             elif state == "Running":
                 b_down = action_button(
                     "Disconnect",
-                    on_click=lambda: _run_async(["pkexec", "tailscale", "down"]),
+                    on_click=(
+                        (lambda: _run_async(["tailscale", "down"]))
+                        if is_operator
+                        else (
+                            lambda: _run_ts_privileged(
+                                ["tailscale", "down"],
+                                "Disconnected",
+                                "Failed to disconnect Tailscale",
+                            )
+                        )
+                    ),
                 )
                 b_stop = action_button(
                     "Stop Service",
-                    on_click=lambda: _run_async(["pkexec", "systemctl", "stop", "tailscaled"]),
+                    on_click=lambda: _run_ts_privileged(
+                        ["systemctl", "stop", "tailscaled"],
+                        "Service stopped",
+                        "Failed to stop tailscaled",
+                    ),
                 )
                 b_down.set_sensitive(not _STATE["busy"])
                 b_stop.set_sensitive(not _STATE["busy"])
@@ -352,12 +398,26 @@ def build_widget(ctx, embedded: bool = False) -> Gtk.Widget:
             else:
                 b_up = action_button(
                     "Connect",
-                    on_click=lambda: _run_async(["pkexec", "tailscale", "up"]),
+                    on_click=(
+                        (lambda: _run_async(["tailscale", "up"]))
+                        if is_operator
+                        else (
+                            lambda: _run_ts_privileged(
+                                ["tailscale", "up"],
+                                "Connected",
+                                "Failed to connect Tailscale",
+                            )
+                        )
+                    ),
                     primary=True,
                 )
                 b_stop = action_button(
                     "Stop Service",
-                    on_click=lambda: _run_async(["pkexec", "systemctl", "stop", "tailscaled"]),
+                    on_click=lambda: _run_ts_privileged(
+                        ["systemctl", "stop", "tailscaled"],
+                        "Service stopped",
+                        "Failed to stop tailscaled",
+                    ),
                 )
                 b_up.set_sensitive(not _STATE["busy"])
                 b_stop.set_sensitive(not _STATE["busy"])
@@ -373,7 +433,7 @@ def build_widget(ctx, embedded: bool = False) -> Gtk.Widget:
                 body.pack_start(divider(), False, False, 0)
             nmtui_btn = action_button(
                 "󰒓  Open Connection Manager (nmtui)",
-                on_click=lambda: _launch_nmtui(ctx.close),
+                on_click=lambda: _launch_nmtui(ctx),
             )
             body.pack_start(nmtui_btn, False, False, 0)
 

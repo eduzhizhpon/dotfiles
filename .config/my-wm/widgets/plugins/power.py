@@ -281,7 +281,7 @@ def build_widget(ctx, embedded: bool = False) -> Gtk.Widget:
         if _needs_polkit_setup(hw_prof):
             perm_btn = action_button(
                 "  Enable Passwordless Auto-Switching",
-                on_click=lambda: _run_power_async(["setup-polkit"]),
+                on_click=lambda: ctx.run_detached([str(POWER_SCRIPT), "setup-polkit"]),
             )
             perm_btn.set_sensitive(not _STATE["busy"])
             body.pack_start(perm_btn, False, False, 0)
